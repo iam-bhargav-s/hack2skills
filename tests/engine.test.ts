@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeEffectiveSubstationCapacityMW,
+  solveTieLineTransfers
+} from '../src/engine/grid.js';
+import { generateResilienceMarkdownReport } from '../src/engine/report.js';
+import { CRISIS_SCENARIOS, TRANSMISSION_LINES, URBAN_SUBSTATIONS } from '../src/engine/scenarios.js';
+import { runCounterfactualSimulation } from '../src/engine/simulator.js';
+import {
+  computeHeatRiskScore,
+  computeWBGT,
+  computeWetBulbTempC,
+  stepIndoorTempC
+} from '../src/engine/thermal.js';
+
+describe('HeliosMesh Psychrometric & Thermodynamic Physics', () => {
+  it('computes accurate Stull wet-bulb temperature below dry-bulb', () => {
+    const tw = computeWetBulbTempC(40, 50);
+    expect(tw).toBeGreaterThan(28);
+    expect(tw).toBeLessThan(33);
+
+    const saturated = computeWetBulbTempC(35, 99);
+    expect(saturated).toBeCloseTo(34.8, 0);
+  });
+
+  it('increases WBGT with higher humidity and solar exposure', () => {
+    const shaded = computeWBGT(42, 40, 0);
+    const humid = computeWBGT(42, 75, 0);
+    const sunlit = computeWBGT(42, 75, 1);
+
+    expect(humid).toBeGreaterThan(shaded);
+    expect(sunlit).toBeGreaterThan(humid);
+  });
+
+  it('heats indoor building faster when HVAC service ratio drops to zero', () => {
+    const cooled = stepIndoorTempC({
+      currentIndoorTempC: 27,
+      ambientTempC: 44,
+      thermalTimeConstantHrs: 2.3,
+      solarFactor: 0.9,
+      solarGainFactorC: 5,
+      hvacCoolingRateCPerHr: 3.1,
+      hvacServiceRatio: 1,
+      dtHours: 0.25
+    });
+
+    const blackedOut = stepIndoorTempC({
+      currentIndoorTempC: 27,
+      ambientTempC: 44,
+      thermalTimeConstantHrs: 2.3,
+      solarFactor: 0.9,
+      solarGainFactorC: 5,
+      hvacCoolingRateCPerHr: 3.1,
+      hvacServiceRatio: 0,
+      dtHours: 0.25
+    });
+
+    expect(blackedOut).toBeGreaterThan(cooled);
+    expect(blackedOut).toBeGreaterThan(29);
+  });
+
+  it('computes bounded heat-risk score (0..100)', () => {
+    expect(computeHeatRiskScore(22, 0.2)).toBeGreaterThanOrEqual(0);
+    expect(computeHeatRiskScore(36, 0.4)).toBeLessThanOrEqual(100);
+    expect(computeHeatRiskScore(33, 0.4)).toBeGreaterThan(computeHeatRiskScore(27, 0.1));
+  });
+});
+
+describe('HeliosMesh Grid Power-Flow & Autonomous Counterfactual Engine', () => {
+  it('derates transformer capacity under extreme ambient temperatures', () => {
+    const sub = URBAN_SUBSTATIONS[0];
+    const nominal = computeEffectiveSubstationCapacityMW(sub, 28);
+    const heatwave = computeEffectiveSubstationCapacityMW(sub, 46);
+    expect(nominal).toBe(sub.capacityMW);
+    expect(heatwave).toBeLessThan(nominal);
+  });
+
+  it('transfers surplus power across tie-lines without exceeding line capacity', () => {
+    const { assistedLoadMW, lineFlows } = solveTieLineTransfers({
+      substations: URBAN_SUBSTATIONS,
+      lines: TRANSMISSION_LINES,
+      netSubstationLoadMW: {
+        'SUB-NORTH': 90,
+        'SUB-EAST': 125,
+        'SUB-SOUTH': 85,
+        'SUB-WEST': 85
+      },
+      effectiveCapMW: {
+        'SUB-NORTH': 140,
+        'SUB-EAST': 98,
+        'SUB-SOUTH': 115,
+        'SUB-WEST': 120
+      },
+      tripped: {
+        'SUB-NORTH': false,
+        'SUB-EAST': false,
+        'SUB-SOUTH': false,
+        'SUB-WEST': false
+      }
+    });
+
+    expect(assistedLoadMW['SUB-EAST']).toBeLessThan(125);
+    for (const flow of lineFlows) {
+      expect(Math.abs(flow.loadingRatio)).toBeLessThanOrEqual(1.001);
+    }
+  });
+
+  it('demonstrates measurable human, grid, and equity gains across all crisis scenarios', () => {
+    for (const scenario of CRISIS_SCENARIOS) {
+      const result = runCounterfactualSimulation({ scenarioId: scenario.id });
+
+      expect(result.baseline.ticks).toHaveLength(96);
+      expect(result.helios.ticks).toHaveLength(96);
+
+      expect(result.helios.summary.blackoutWardMinutes).toBeLessThanOrEqual(
+        result.baseline.summary.blackoutWardMinutes
+      );
+      expect(result.helios.summary.vulnerablePersonHoursAtRisk).toBeLessThan(
+        result.baseline.summary.vulnerablePersonHoursAtRisk
+      );
+      expect(result.helios.summary.equityScore).toBeGreaterThanOrEqual(
+        result.baseline.summary.equityScore
+      );
+      expect(result.impactDelta.resilienceIndex).toBeGreaterThan(60);
+    }
+  });
+
+  it('shields hospital hub over AI compute during manual substation outage', () => {
+    const result = runCounterfactualSimulation({
+      scenarioId: 'hospital-microgrid-island',
+      manualTrippedSubstations: ['SUB-SOUTH']
+    });
+
+    const peakTick = result.helios.ticks[60];
+    const hospitalState = peakTick.wards['hospital-central'];
+    expect(hospitalState.servedMW / Math.max(1, hospitalState.demandMW)).toBeGreaterThan(0.8);
+  });
+
+  it('generates structured Markdown resilience report', () => {
+    const result = runCounterfactualSimulation({ scenarioId: 'heat-dome-ai-2030' });
+    const md = generateResilienceMarkdownReport(result);
+    expect(md).toContain('# HeliosMesh Urban Socio-Thermal Resilience Report');
+    expect(md).toContain('Counterfactual Impact Summary');
+    expect(md).toContain('Composite Urban Resilience Index');
+  });
+});
