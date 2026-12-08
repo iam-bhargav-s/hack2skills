@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { generateResilienceMarkdownReport } from '../engine/report.js';
 import {
   CRISIS_SCENARIOS,
   DEFAULT_SIMULATION_PARAMETERS,
+  SCENARIO_MAP,
   TRANSMISSION_LINES,
   URBAN_SUBSTATIONS,
   URBAN_WARDS
@@ -14,45 +15,67 @@ import {
 import { runCounterfactualSimulation } from '../engine/simulator.js';
 import { SimulationParameters } from '../engine/types.js';
 
-function sanitizeParameters(body: unknown): Partial<SimulationParameters> {
-  if (!body || typeof body !== 'object') return {};
+type NumericParamKey = Exclude<
+  keyof SimulationParameters,
+  'scenarioId' | 'manualTrippedSubstations'
+>;
+
+const NUMERIC_BOUNDS: Readonly<Record<NumericParamKey, readonly [number, number]>> = {
+  ambientTempOffsetC: [-6, 8],
+  humidityOffsetPct: [-25, 25],
+  aiDeferralCapPct: [0, 95],
+  v2gParticipationPct: [0, 100],
+  bessReservePct: [5, 40],
+  v2gMinSocPct: [15, 50],
+  equityProtectionWeight: [0, 1]
+};
+
+const VALID_SUBSTATION_IDS = new Set(URBAN_SUBSTATIONS.map((s) => s.id));
+
+/**
+ * Validates and clamps untrusted request parameters to physically safe bounds.
+ */
+export function sanitizeParameters(body: unknown): Partial<SimulationParameters> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
   const raw = body as Record<string, unknown>;
   const out: Partial<SimulationParameters> = {};
 
-  if (typeof raw.scenarioId === 'string') out.scenarioId = raw.scenarioId;
-  if (typeof raw.ambientTempOffsetC === 'number' && Number.isFinite(raw.ambientTempOffsetC)) {
-    out.ambientTempOffsetC = Math.max(-6, Math.min(8, raw.ambientTempOffsetC));
+  if (typeof raw.scenarioId === 'string' && SCENARIO_MAP.has(raw.scenarioId)) {
+    out.scenarioId = raw.scenarioId;
   }
-  if (typeof raw.humidityOffsetPct === 'number' && Number.isFinite(raw.humidityOffsetPct)) {
-    out.humidityOffsetPct = Math.max(-25, Math.min(25, raw.humidityOffsetPct));
+
+  for (const [key, [min, max]] of Object.entries(NUMERIC_BOUNDS) as [
+    NumericParamKey,
+    readonly [number, number]
+  ][]) {
+    const val = raw[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[key] = Math.max(min, Math.min(max, val));
+    }
   }
-  if (typeof raw.aiDeferralCapPct === 'number' && Number.isFinite(raw.aiDeferralCapPct)) {
-    out.aiDeferralCapPct = Math.max(0, Math.min(95, raw.aiDeferralCapPct));
-  }
-  if (typeof raw.v2gParticipationPct === 'number' && Number.isFinite(raw.v2gParticipationPct)) {
-    out.v2gParticipationPct = Math.max(0, Math.min(100, raw.v2gParticipationPct));
-  }
-  if (typeof raw.bessReservePct === 'number' && Number.isFinite(raw.bessReservePct)) {
-    out.bessReservePct = Math.max(5, Math.min(40, raw.bessReservePct));
-  }
-  if (typeof raw.v2gMinSocPct === 'number' && Number.isFinite(raw.v2gMinSocPct)) {
-    out.v2gMinSocPct = Math.max(15, Math.min(50, raw.v2gMinSocPct));
-  }
-  if (typeof raw.equityProtectionWeight === 'number' && Number.isFinite(raw.equityProtectionWeight)) {
-    out.equityProtectionWeight = Math.max(0, Math.min(1, raw.equityProtectionWeight));
-  }
+
   if (Array.isArray(raw.manualTrippedSubstations)) {
     out.manualTrippedSubstations = raw.manualTrippedSubstations.filter(
-      (id): id is string => typeof id === 'string'
+      (id): id is string => typeof id === 'string' && VALID_SUBSTATION_IDS.has(id)
     );
   }
 
   return out;
 }
 
+function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  next();
+}
+
 export function createApp() {
   const app = express();
-  app.use(express.json({ limit: '512kb' }));
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -78,18 +101,16 @@ export function createApp() {
 
   app.post('/api/simulate', (req, res) => {
     const params = sanitizeParameters(req.body);
-    const result = runCounterfactualSimulation(params);
-    res.json(result);
+    res.json(runCounterfactualSimulation(params));
   });
 
   app.post('/api/report', (req, res) => {
     const params = sanitizeParameters(req.body);
     const result = runCounterfactualSimulation(params);
-    const markdown = generateResilienceMarkdownReport(result);
     res.json({
       scenarioId: result.scenario.id,
       resilienceIndex: result.impactDelta.resilienceIndex,
-      markdown,
+      markdown: generateResilienceMarkdownReport(result),
       summary: {
         baseline: result.baseline.summary,
         helios: result.helios.summary,
@@ -100,18 +121,29 @@ export function createApp() {
 
   app.post('/api/sweep', (req, res) => {
     const params = sanitizeParameters(req.body);
-    const sweep = runSensitivitySweep(params);
-    res.json(sweep);
+    res.json(runSensitivitySweep(params));
   });
 
   app.post('/api/advisor', (req, res) => {
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-    const query = typeof body.query === 'string' && body.query.trim().length > 0
-      ? body.query.trim().slice(0, 300)
-      : 'Optimize policy for maximum life-safety resilience';
+    const body = (
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
+    ) as Record<string, unknown>;
+    const rawQuery = typeof body.query === 'string' ? body.query.trim() : '';
+    const cleanQuery =
+      rawQuery.length > 0
+        ? rawQuery.replace(/[<>]/g, '').slice(0, 300)
+        : 'Optimize policy for maximum life-safety resilience';
     const params = sanitizeParameters(body.parameters ?? body);
-    const advice = runPolicyAdvisor(query, params);
-    res.json(advice);
+    res.json(runPolicyAdvisor(cleanQuery, params));
+  });
+
+  // Return clean JSON 400 on malformed JSON bodies without exposing stack traces
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Invalid JSON request body' });
+      return;
+    }
+    next(err);
   });
 
   // Serve built Vite static client in production when present

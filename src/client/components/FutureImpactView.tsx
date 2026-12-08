@@ -24,10 +24,10 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="stack-md">
       <div className="impact-grid">
         <div className="prose-card">
-          <h3><Sparkles size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />1. Think Ahead (2026–2031 Horizon)</h3>
+          <h3><Sparkles size={15} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />1. Think Ahead (2026–2031 Horizon)</h3>
           <p>
             Two exponential curves collide by 2030: <strong>hyperscale AI inference/training power surges</strong> and{' '}
             <strong>extreme wet-bulb heat domes</strong>. When ambient temperatures cross 43°C, substation transformers
@@ -70,10 +70,11 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
         <div className="controls-grid">
           <div className="control-row">
             <div className="control-head">
-              <span>Deploying Municipalities / Metro Grids</span>
+              <label htmlFor="impact-cities">Deploying Municipalities / Metro Grids</label>
               <span className="c-cyan tabular">{cityCount} cities</span>
             </div>
             <input
+              id="impact-cities"
               type="range"
               className="slider"
               min={5}
@@ -86,10 +87,11 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
 
           <div className="control-row">
             <div className="control-head">
-              <span>Severe Heat-Peak Days / Year (2029–2031)</span>
+              <label htmlFor="impact-days">Severe Heat-Peak Days / Year (2029–2031)</label>
               <span className="c-amber tabular">{heatwaveDaysPerYear} days/yr</span>
             </div>
             <input
+              id="impact-days"
               type="range"
               className="slider"
               min={5}

@@ -173,11 +173,24 @@ export interface SimulationSummary {
   equityScore: number;
 }
 
+export interface WardPeakSummary {
+  maxIndoorTempC: number;
+  maxWbgtC: number;
+  blackoutMinutes: number;
+}
+
+export interface SubstationPeakSummary {
+  peakLoadingRatio: number;
+  peakOilTempC: number;
+}
+
 export interface SimulationRunResult {
   mode: 'baseline' | 'helios';
   ticks: SimulationTick[];
   summary: SimulationSummary;
   events: DispatchEvent[];
+  wardPeaks: Record<string, WardPeakSummary>;
+  substationPeaks: Record<string, SubstationPeakSummary>;
 }
 
 export interface ImpactDelta {

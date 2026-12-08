@@ -84,9 +84,15 @@ npm start
 
 ### Run Automated Tests & Typecheck
 ```bash
-npm test
+npm test         # 25 unit, invariant, API security, and client fallback tests
 npm run typecheck
 ```
+
+### Engineering, Efficiency & Accessibility Highlights
+- **Simulation Efficiency:** Pre-indexed substation/ward lookup tables (`WARDS_BY_SUBSTATION`), single-pass ward/substation peak aggregation, bounded LRU simulation & sweep caching, and `AbortController` cancellation for in-flight requests.
+- **Frontend Performance:** Code-split lazy tab bundles (`React.lazy` + `Suspense`), lazy fallback engine import, `ResizeObserver`-cached canvas sizing, and 30fps throttled rendering that respects `prefers-reduced-motion`.
+- **Security Hardening:** Strict table-driven bounds clamping (`sanitizeParameters`), `100kb` JSON body limit, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and safe JSON `400` error handling.
+- **Accessibility (WCAG 2.1 AA):** Skip-to-content link, `tablist`/`tab`/`tabpanel` semantics, `aria-live` dynamic status regions, explicit `<label htmlFor>` associations on every control, `>= 4.8:1` contrast, and keyboard node cycling (`ArrowLeft`/`ArrowRight`, `F` to toggle substation fault).
 
 ---
 
@@ -96,21 +102,24 @@ npm run typecheck
 src/
 ├── engine/
 │   ├── types.ts        # Strongly-typed socio-thermal & grid telemetry contracts
-│   ├── scenarios.ts    # 4 curated 2029–2031 urban climate & AI grid crisis scenarios
+│   ├── scenarios.ts    # 4 curated 2029–2031 scenarios + pre-indexed ward maps
 │   ├── thermal.ts      # Stull psychrometric Tw, WBGT, 1R1C building thermodynamics
 │   ├── grid.ts         # Diurnal demand, transformer derating, tie-line & FLISR solver
-│   ├── optimizer.ts    # 4-layer autonomous AI-deferral + BESS + V2G + equity dispatcher
-│   ├── simulator.ts    # 96-tick paired counterfactual simulation & Resilience Index
+│   ├── optimizer.ts    # Modular 4-layer AI-deferral + BESS + V2G + equity dispatcher
+│   ├── simulator.ts    # 96-tick counterfactual runner, peak summaries & LRU cache
+│   ├── copilot.ts      # Pareto sensitivity sweep & Policy Advisor diagnostic engine
 │   └── report.ts       # Automated Markdown Resilience Brief generator
 ├── server/
-│   ├── app.ts          # Express REST API (/api/health, /api/topology, /api/simulate, /api/report)
-│   └── index.ts        # HTTP entrypoint + static production serving
+│   ├── app.ts          # Hardened Express REST API & static production serving
+│   └── index.ts        # 0.0.0.0 HTTP entrypoint (Cloud Run / Node ready)
 └── client/
-    ├── App.tsx         # Mission-control studio shell & state orchestration
-    └── components/     # CityTwinCanvas, TelemetryCharts, CounterfactualLab, PolicyControls, FutureImpactView
+    ├── App.tsx         # Accessible mission-control shell with lazy-loaded views
+    ├── apiClient.ts    # Abort-aware API client with lazy static-host fallback
+    └── components/     # CityTwinCanvas, NodeInspector, TelemetryCharts, CounterfactualLab, PolicyControls, FutureImpactView
 tests/
-├── engine.test.ts      # Psychrometric, thermodynamic, power-flow, cascade & equity invariants
-└── api.test.ts         # Express API integration & report generation tests
+├── engine.test.ts      # Physics, SoC bounds, equity invariants & LRU cache tests
+├── api.test.ts         # Express API, security headers, clamping & error tests
+└── client.test.ts      # API client & static-host fallback integration tests
 ```
 
 | Endpoint | Method | Description |

@@ -7,7 +7,10 @@ import {
 import { runPolicyAdvisor, runSensitivitySweep } from '../src/engine/copilot.js';
 import { generateResilienceMarkdownReport } from '../src/engine/report.js';
 import { CRISIS_SCENARIOS, TRANSMISSION_LINES, URBAN_SUBSTATIONS } from '../src/engine/scenarios.js';
-import { runCounterfactualSimulation } from '../src/engine/simulator.js';
+import {
+  clearSimulationCache,
+  runCounterfactualSimulation
+} from '../src/engine/simulator.js';
 import {
   computeHeatRiskScore,
   computeWBGT,
@@ -167,5 +170,47 @@ describe('HeliosMesh Grid Power-Flow & Autonomous Counterfactual Engine', () => 
     expect(advice.recommendedParameters.manualTrippedSubstations).toContain('SUB-SOUTH');
     expect(advice.recommendedParameters.humidityOffsetPct).toBeGreaterThan(0);
     expect(advice.rootCauses).toHaveLength(3);
+  });
+
+  it('enforces battery SoC bounds, non-negative power invariants, and precomputed peak summaries', () => {
+    const result = runCounterfactualSimulation({ scenarioId: 'heat-dome-ai-2030' });
+
+    for (const tick of result.helios.ticks) {
+      for (const ward of Object.values(tick.wards)) {
+        expect(ward.servedMW).toBeGreaterThanOrEqual(0);
+        expect(ward.curtailedMW).toBeGreaterThanOrEqual(0);
+        expect(ward.bessSoc).toBeGreaterThanOrEqual(0.02);
+        expect(ward.bessSoc).toBeLessThanOrEqual(0.98);
+        expect(ward.v2gSoc).toBeGreaterThanOrEqual(0.05);
+        expect(ward.v2gSoc).toBeLessThanOrEqual(0.98);
+      }
+    }
+
+    const elderlyPeak = result.baseline.wardPeaks['elderly-east'];
+    const maxTickWbgt = Math.max(
+      ...result.baseline.ticks.map((t) => t.wards['elderly-east'].wbgtC)
+    );
+    expect(elderlyPeak.maxWbgtC).toBe(maxTickWbgt);
+  });
+
+  it('improves equity protection when equityProtectionWeight increases from 0 to 1', () => {
+    const blind = runCounterfactualSimulation({
+      scenarioId: 'hospital-microgrid-island',
+      equityProtectionWeight: 0
+    });
+    const equityFirst = runCounterfactualSimulation({
+      scenarioId: 'hospital-microgrid-island',
+      equityProtectionWeight: 1
+    });
+    expect(equityFirst.helios.summary.equityScore).toBeGreaterThanOrEqual(
+      blind.helios.summary.equityScore
+    );
+  });
+
+  it('returns cached CounterfactualResult cleanly on repeated identical parameters', () => {
+    clearSimulationCache();
+    const first = runCounterfactualSimulation({ scenarioId: 'monsoon-humidity-blackout' });
+    const second = runCounterfactualSimulation({ scenarioId: 'monsoon-humidity-blackout' });
+    expect(second).toBe(first);
   });
 });

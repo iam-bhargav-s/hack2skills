@@ -11,7 +11,7 @@ import {
   Zap,
   ZapOff
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CRISIS_SCENARIOS,
   DEFAULT_SIMULATION_PARAMETERS
@@ -25,10 +25,18 @@ import {
   simulateCounterfactualApi
 } from './apiClient.ts';
 import { CityTwinCanvas } from './components/CityTwinCanvas.tsx';
-import { CounterfactualLab } from './components/CounterfactualLab.tsx';
-import { FutureImpactView } from './components/FutureImpactView.tsx';
-import { PolicyControls } from './components/PolicyControls.tsx';
+import { NodeInspector } from './components/NodeInspector.tsx';
 import { TelemetryCharts } from './components/TelemetryCharts.tsx';
+
+const CounterfactualLab = lazy(() =>
+  import('./components/CounterfactualLab.tsx').then((m) => ({ default: m.CounterfactualLab }))
+);
+const PolicyControls = lazy(() =>
+  import('./components/PolicyControls.tsx').then((m) => ({ default: m.PolicyControls }))
+);
+const FutureImpactView = lazy(() =>
+  import('./components/FutureImpactView.tsx').then((m) => ({ default: m.FutureImpactView }))
+);
 
 type ActiveTab = 'twin' | 'counterfactual' | 'policy' | 'impact';
 
@@ -49,35 +57,43 @@ export default function App() {
 
   const [mode, setMode] = useState<'helios' | 'baseline'>('helios');
   const [activeTab, setActiveTab] = useState<ActiveTab>('twin');
-  const [currentTickIdx, setCurrentTickIdx] = useState<number>(62); // 15:30 peak heatwave stress
+  const [currentTickIdx, setCurrentTickIdx] = useState<number>(62); // 15:30 peak stress
   const [playing, setPlaying] = useState<boolean>(false);
   const [selectedId, setSelectedId] = useState<string>('elderly-east');
   const [selectedKind, setSelectedKind] = useState<'ward' | 'substation'>('ward');
   const [exporting, setExporting] = useState<boolean>(false);
 
   const startCrisisPeakReplay = () => {
-    setCurrentTickIdx(44); // 11:00 AM solar pre-cooling -> 15:30 peak -> 21:00 recovery
+    setCurrentTickIdx(44);
     setPlaying(true);
   };
 
-  const runSimulation = useCallback(async (params: SimulationParameters) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await simulateCounterfactualApi(params);
-      setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Simulation request failed');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const runSimulation = useCallback(
+    async (params: SimulationParameters, signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await simulateCounterfactualApi(params, signal);
+        setResult(data);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : 'Simulation request failed');
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void runSimulation(parameters);
+      void runSimulation(parameters, controller.signal);
     }, 80);
-    return () => clearTimeout(timer);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [parameters, runSimulation]);
 
   useEffect(() => {
@@ -88,7 +104,7 @@ export default function App() {
     return () => clearInterval(id);
   }, [playing]);
 
-  const handleToggleSubstationFault = (substationId: string) => {
+  const handleToggleSubstationFault = useCallback((substationId: string) => {
     setParameters((prev) => {
       const exists = prev.manualTrippedSubstations.includes(substationId);
       return {
@@ -98,9 +114,9 @@ export default function App() {
           : [...prev.manualTrippedSubstations, substationId]
       };
     });
-  };
+  }, []);
 
-  const handleExportReport = async () => {
+  const handleExportReport = useCallback(async () => {
     setExporting(true);
     try {
       const data = await exportReportApi(parameters);
@@ -114,7 +130,7 @@ export default function App() {
     } finally {
       setExporting(false);
     }
-  };
+  }, [parameters]);
 
   const activeScenario = useMemo(
     () => CRISIS_SCENARIOS.find((s) => s.id === parameters.scenarioId) ?? CRISIS_SCENARIOS[0],
@@ -128,26 +144,36 @@ export default function App() {
 
   const currentTickState = activeRun?.ticks[currentTickIdx] ?? activeRun?.ticks[0];
 
+  const visibleEvents = useMemo(() => {
+    if (!activeRun) return [];
+    return activeRun.events
+      .filter((e) => e.tick <= currentTickIdx)
+      .slice(-12)
+      .reverse();
+  }, [activeRun, currentTickIdx]);
+
   const inspectedWard = useMemo(() => {
     if (!result || !currentTickState || selectedKind !== 'ward') return null;
     const wardMeta = result.wards.find((w) => w.id === selectedId) ?? result.wards[0];
-    const tickWard = currentTickState.wards[wardMeta.id];
-    return { wardMeta, tickWard };
+    return { wardMeta, tickWard: currentTickState.wards[wardMeta.id] };
   }, [result, currentTickState, selectedId, selectedKind]);
 
   const inspectedSub = useMemo(() => {
     if (!result || !currentTickState || selectedKind !== 'substation') return null;
     const subMeta = result.substations.find((s) => s.id === selectedId) ?? result.substations[0];
-    const tickSub = currentTickState.substations[subMeta.id];
-    return { subMeta, tickSub };
+    return { subMeta, tickSub: currentTickState.substations[subMeta.id] };
   }, [result, currentTickState, selectedId, selectedKind]);
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
       {/* Unified Single-Row Top Bar */}
       <header className="topbar">
         <div className="brand">
-          <div className="brand-icon">
+          <div className="brand-icon" aria-hidden="true">
             <Zap size={20} />
           </div>
           <div>
@@ -159,47 +185,65 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="nav-tabs" aria-label="Primary Views">
+        <nav className="nav-tabs" role="tablist" aria-label="Primary Views">
           <button
+            id="tab-twin"
+            role="tab"
+            aria-selected={activeTab === 'twin'}
+            aria-controls="panel-twin"
             className={`nav-tab ${activeTab === 'twin' ? 'active' : ''}`}
             onClick={() => setActiveTab('twin')}
           >
-            <Activity size={15} /> Live Digital Twin
+            <Activity size={15} aria-hidden="true" /> Live Digital Twin
           </button>
           <button
+            id="tab-counterfactual"
+            role="tab"
+            aria-selected={activeTab === 'counterfactual'}
+            aria-controls="panel-counterfactual"
             className={`nav-tab ${activeTab === 'counterfactual' ? 'active' : ''}`}
             onClick={() => setActiveTab('counterfactual')}
           >
-            <Shield size={15} /> Impact Comparison
+            <Shield size={15} aria-hidden="true" /> Impact Comparison
           </button>
           <button
+            id="tab-policy"
+            role="tab"
+            aria-selected={activeTab === 'policy'}
+            aria-controls="panel-policy"
             className={`nav-tab ${activeTab === 'policy' ? 'active' : ''}`}
             onClick={() => setActiveTab('policy')}
           >
-            <Sliders size={15} /> Policy &amp; AI Copilot
+            <Sliders size={15} aria-hidden="true" /> Policy &amp; AI Copilot
           </button>
           <button
+            id="tab-impact"
+            role="tab"
+            aria-selected={activeTab === 'impact'}
+            aria-controls="panel-impact"
             className={`nav-tab ${activeTab === 'impact' ? 'active' : ''}`}
             onClick={() => setActiveTab('impact')}
           >
-            <Sparkles size={15} /> 2030 Mission &amp; Scale
+            <Sparkles size={15} aria-hidden="true" /> 2030 Mission &amp; Scale
           </button>
         </nav>
 
         <div className="mode-switch" role="group" aria-label="Simulation Mode">
           <button
             className={`mode-btn ${mode === 'helios' ? 'active-helios' : ''}`}
+            aria-pressed={mode === 'helios'}
             onClick={() => setMode('helios')}
             data-testid="mode-helios"
           >
-            <Shield size={14} /> HeliosMesh
+            <Shield size={14} aria-hidden="true" /> HeliosMesh
           </button>
           <button
             className={`mode-btn ${mode === 'baseline' ? 'active-baseline' : ''}`}
+            aria-pressed={mode === 'baseline'}
             onClick={() => setMode('baseline')}
             data-testid="mode-baseline"
           >
-            <AlertTriangle size={14} /> Passive Grid
+            <AlertTriangle size={14} aria-hidden="true" /> Passive Grid
           </button>
         </div>
       </header>
@@ -212,6 +256,7 @@ export default function App() {
               <button
                 key={sc.id}
                 className={`scenario-pill ${parameters.scenarioId === sc.id ? 'active' : ''}`}
+                aria-pressed={parameters.scenarioId === sc.id}
                 onClick={() => setParameters((prev) => ({ ...prev, scenarioId: sc.id }))}
               >
                 {SHORT_SCENARIO_LABELS[sc.id] ?? sc.name}
@@ -219,7 +264,8 @@ export default function App() {
             ))}
           </div>
           <span className="badge-pill tabular">
-            {activeScenario.peakAmbientTempC}°C Peak · {activeScenario.relativeHumidityPct}% RH · AI ×{activeScenario.aiComputeSpikeMultiplier}
+            {activeScenario.peakAmbientTempC}°C Peak · {activeScenario.relativeHumidityPct}% RH · AI ×
+            {activeScenario.aiComputeSpikeMultiplier}
           </span>
         </div>
         <div className="scenario-summary">
@@ -228,22 +274,28 @@ export default function App() {
       </section>
 
       {error && (
-        <div className="panel" style={{ borderColor: 'var(--crimson)', color: '#ff9c96' }}>
+        <div className="panel panel-error" role="alert">
           Error running physics engine: {error}
         </div>
       )}
 
       {/* Spacious 4-Card KPI Strip */}
       {result && activeRun && (
-        <section className="kpi-strip" aria-label="Key Resilience Metrics">
+        <section className="kpi-strip" aria-label="Key Resilience Metrics" aria-live="polite">
           <div className="kpi-card" data-testid="kpi-resilience">
             <div className="kpi-label">
-              <span>{mode === 'helios' ? 'Urban Resilience Index' : 'Passive Grid Equity Score'}</span>
-              <Shield size={15} className={mode === 'helios' ? 'c-cyan' : 'c-crimson'} />
+              <span>
+                {mode === 'helios' ? 'Urban Resilience Index' : 'Passive Grid Equity Score'}
+              </span>
+              <Shield
+                size={15}
+                className={mode === 'helios' ? 'c-cyan' : 'c-crimson'}
+                aria-hidden="true"
+              />
             </div>
             <div className={`kpi-value tabular ${mode === 'helios' ? 'c-cyan' : 'c-crimson'}`}>
               {mode === 'helios' ? result.impactDelta.resilienceIndex : activeRun.summary.equityScore}
-              <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}> / 100</span>
+              <span className="kpi-unit"> / 100</span>
             </div>
             <div className="kpi-delta c-emerald">
               +{result.impactDelta.equityScoreGain} pts equity shielding vs. legacy grid
@@ -252,8 +304,16 @@ export default function App() {
 
           <div className="kpi-card" data-testid="kpi-residents">
             <div className="kpi-label">
-              <span>{mode === 'helios' ? 'Vulnerable Residents Protected' : 'Vulnerable Person-Hrs at Risk'}</span>
-              <HeartPulse size={15} className={mode === 'helios' ? 'c-emerald' : 'c-crimson'} />
+              <span>
+                {mode === 'helios'
+                  ? 'Vulnerable Residents Protected'
+                  : 'Vulnerable Person-Hrs at Risk'}
+              </span>
+              <HeartPulse
+                size={15}
+                className={mode === 'helios' ? 'c-emerald' : 'c-crimson'}
+                aria-hidden="true"
+              />
             </div>
             <div className={`kpi-value tabular ${mode === 'helios' ? 'c-emerald' : 'c-crimson'}`}>
               {mode === 'helios'
@@ -261,46 +321,64 @@ export default function App() {
                 : activeRun.summary.vulnerablePersonHoursAtRisk.toLocaleString()}
             </div>
             <div className="kpi-delta c-emerald">
-              {result.impactDelta.vulnerablePersonHoursSaved.toLocaleString()} lethal heat person-hrs saved
+              {result.impactDelta.vulnerablePersonHoursSaved.toLocaleString()} lethal heat person-hrs
+              saved
             </div>
           </div>
 
           <div className="kpi-card" data-testid="kpi-outage">
             <div className="kpi-label">
               <span>Critical Outage Minutes ({mode === 'helios' ? 'Helios' : 'Passive'})</span>
-              <ZapOff size={15} className={activeRun.summary.blackoutWardMinutes === 0 ? 'c-emerald' : 'c-crimson'} />
+              <ZapOff
+                size={15}
+                className={activeRun.summary.blackoutWardMinutes === 0 ? 'c-emerald' : 'c-crimson'}
+                aria-hidden="true"
+              />
             </div>
-            <div className={`kpi-value tabular ${activeRun.summary.blackoutWardMinutes === 0 ? 'c-emerald' : 'c-crimson'}`}>
+            <div
+              className={`kpi-value tabular ${activeRun.summary.blackoutWardMinutes === 0 ? 'c-emerald' : 'c-crimson'}`}
+            >
               {activeRun.summary.blackoutWardMinutes} min
             </div>
             <div className="kpi-delta c-cyan">
-              {result.impactDelta.blackoutMinutesPrevented} min prevented · {result.impactDelta.substationTripsPrevented} cascade trips avoided
+              {result.impactDelta.blackoutMinutesPrevented} min prevented ·{' '}
+              {result.impactDelta.substationTripsPrevented} cascade trips avoided
             </div>
           </div>
 
           <div className="kpi-card" data-testid="kpi-thermal">
             <div className="kpi-label">
               <span>Peak Indoor Heat / Transformer Stress</span>
-              <Flame size={15} className={activeRun.summary.peakWbgtC >= 29.2 ? 'c-crimson' : 'c-amber'} />
+              <Flame
+                size={15}
+                className={activeRun.summary.peakWbgtC >= 29.2 ? 'c-crimson' : 'c-amber'}
+                aria-hidden="true"
+              />
             </div>
-            <div className={`kpi-value tabular ${activeRun.summary.peakWbgtC >= 29.2 ? 'c-crimson' : 'c-emerald'}`}>
-              {activeRun.summary.peakWbgtC}°C <span style={{ fontSize: '0.95rem', color: 'var(--text-secondary)' }}>· {activeRun.summary.peakTransformerStressPct}%</span>
+            <div
+              className={`kpi-value tabular ${activeRun.summary.peakWbgtC >= 29.2 ? 'c-crimson' : 'c-emerald'}`}
+            >
+              {activeRun.summary.peakWbgtC}°C{' '}
+              <span className="kpi-unit">· {activeRun.summary.peakTransformerStressPct}%</span>
             </div>
             <div className="kpi-delta c-emerald">
-              -{result.impactDelta.peakTransformerStressReductionPct}% transformer stress · {result.impactDelta.co2AvoidedKg.toLocaleString()} kg CO₂ saved
+              -{result.impactDelta.peakTransformerStressReductionPct}% transformer stress ·{' '}
+              {result.impactDelta.co2AvoidedKg.toLocaleString()} kg CO₂ saved
             </div>
           </div>
         </section>
       )}
 
       {/* Main Content */}
-      <main>
+      <main id="main-content">
         {loading && !result ? (
-          <div className="panel">Initializing socio-thermal microgrid simulation...</div>
+          <div className="panel" aria-live="polite">
+            Initializing socio-thermal microgrid simulation...
+          </div>
         ) : result && activeRun && currentTickState ? (
-          <>
+          <Suspense fallback={<div className="panel">Loading view...</div>}>
             {activeTab === 'twin' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div id="panel-twin" role="tabpanel" aria-labelledby="tab-twin" className="stack-lg">
                 <div className="twin-grid">
                   <div className="panel">
                     <div className="panel-header">
@@ -313,13 +391,13 @@ export default function App() {
                         </div>
                       </div>
                       <span className="badge-pill tabular">
-                        {currentTickState.timeLabel} · {currentTickState.totalServedMW.toFixed(0)} / {currentTickState.totalDemandMW.toFixed(0)} MW
+                        {currentTickState.timeLabel} · {currentTickState.totalServedMW.toFixed(0)} /{' '}
+                        {currentTickState.totalDemandMW.toFixed(0)} MW
                       </span>
                     </div>
 
                     <CityTwinCanvas
                       substations={result.substations}
-                      lines={result.lines}
                       wards={result.wards}
                       tickState={currentTickState}
                       selectedId={selectedId}
@@ -336,7 +414,11 @@ export default function App() {
                         className="btn btn-primary"
                         onClick={() => setPlaying((p) => !p)}
                       >
-                        {playing ? <Pause size={14} /> : <Play size={14} />}
+                        {playing ? (
+                          <Pause size={14} aria-hidden="true" />
+                        ) : (
+                          <Play size={14} aria-hidden="true" />
+                        )}
                         {playing ? 'Pause' : 'Play 24h'}
                       </button>
                       <button
@@ -344,9 +426,13 @@ export default function App() {
                         onClick={startCrisisPeakReplay}
                         title="Replay afternoon peak stress from 11:00 solar pre-cooling through evening recovery"
                       >
-                        <Sparkles size={14} className="c-cyan" /> Peak Demo
+                        <Sparkles size={14} className="c-cyan" aria-hidden="true" /> Peak Demo
                       </button>
+                      <label htmlFor="timeline-scrubber" className="sr-only">
+                        24-hour simulation timeline scrubber
+                      </label>
                       <input
+                        id="timeline-scrubber"
                         type="range"
                         className="slider"
                         min={0}
@@ -356,146 +442,58 @@ export default function App() {
                           setPlaying(false);
                           setCurrentTickIdx(Number(e.target.value));
                         }}
-                        aria-label="Simulation timeline scrubber"
                       />
-                      <span className="tabular" style={{ fontSize: '0.86rem', fontWeight: 700, minWidth: 50 }}>
-                        {currentTickState.timeLabel}
-                      </span>
+                      <span className="tabular timeline-clock">{currentTickState.timeLabel}</span>
                     </div>
                   </div>
 
                   {/* Right Column: Inspector + Event Trail */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                    <div className="panel">
-                      <div className="panel-header">
-                        <div>
-                          <div className="panel-title">
-                            {inspectedWard
-                              ? inspectedWard.wardMeta.name
-                              : inspectedSub
-                                ? `${inspectedSub.subMeta.id} · ${inspectedSub.subMeta.name}`
-                                : 'Node Inspector'}
-                          </div>
-                          <div className="panel-subtitle">
-                            {inspectedWard
-                              ? `Equity Tier P${inspectedWard.wardMeta.equityPriority} · ${inspectedWard.wardMeta.vulnerableCount.toLocaleString()} vulnerable residents`
-                              : inspectedSub
-                                ? `Rated ${inspectedSub.subMeta.capacityMW} MW · Hot-ambient derated ${inspectedSub.tickSub.effectiveCapacityMW} MW`
-                                : ''}
-                          </div>
-                        </div>
-                        {inspectedSub && (
-                          <button
-                            className={`btn ${inspectedSub.tickSub.tripped ? 'btn-danger' : ''}`}
-                            onClick={() => handleToggleSubstationFault(inspectedSub.subMeta.id)}
-                          >
-                            <ZapOff size={14} />
-                            {parameters.manualTrippedSubstations.includes(inspectedSub.subMeta.id)
-                              ? 'Restore Fault'
-                              : 'Inject Fault'}
-                          </button>
-                        )}
-                      </div>
-
-                      {inspectedWard && (
-                        <div className="inspector-grid tabular">
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Indoor Temp / WBGT</div>
-                            <div className={`mini-stat-val ${inspectedWard.tickWard.wbgtC >= 29.2 ? 'c-crimson' : 'c-emerald'}`}>
-                              {inspectedWard.tickWard.indoorTempC.toFixed(1)}°C / {inspectedWard.tickWard.wbgtC.toFixed(1)}°C
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Heat-Risk Index</div>
-                            <div className={`mini-stat-val ${inspectedWard.tickWard.heatRiskScore >= 55 ? 'c-crimson' : 'c-cyan'}`}>
-                              {inspectedWard.tickWard.heatRiskScore} / 100
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Served / Demand MW</div>
-                            <div className="mini-stat-val">
-                              {inspectedWard.tickWard.servedMW.toFixed(1)} / {inspectedWard.tickWard.demandMW.toFixed(1)} MW
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">AI Shift / Solar PV</div>
-                            <div className="mini-stat-val c-cyan">
-                              -{inspectedWard.tickWard.aiDeferredMW.toFixed(1)} / +{inspectedWard.tickWard.solarMW.toFixed(1)} MW
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Community BESS (SoC)</div>
-                            <div className="mini-stat-val c-emerald">
-                              {inspectedWard.tickWard.bessPowerMW >= 0 ? '+' : ''}
-                              {inspectedWard.tickWard.bessPowerMW.toFixed(1)} MW ({Math.round(inspectedWard.tickWard.bessSoc * 100)}%)
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">EV V2G Fleet (SoC)</div>
-                            <div className="mini-stat-val c-violet">
-                              {inspectedWard.tickWard.v2gPowerMW >= 0 ? '+' : ''}
-                              {inspectedWard.tickWard.v2gPowerMW.toFixed(1)} MW ({Math.round(inspectedWard.tickWard.v2gSoc * 100)}%)
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {inspectedSub && (
-                        <div className="inspector-grid tabular">
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Transformer Loading</div>
-                            <div className={`mini-stat-val ${inspectedSub.tickSub.loadingRatio > 1 ? 'c-crimson' : 'c-cyan'}`}>
-                              {(inspectedSub.tickSub.loadingRatio * 100).toFixed(1)}%
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Hot-Spot Oil Temp</div>
-                            <div className={`mini-stat-val ${inspectedSub.tickSub.transformerTempC >= 98 ? 'c-crimson' : 'c-amber'}`}>
-                              {inspectedSub.tickSub.transformerTempC.toFixed(1)}°C
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Served Load</div>
-                            <div className="mini-stat-val">
-                              {inspectedSub.tickSub.loadMW.toFixed(1)} MW
-                            </div>
-                          </div>
-                          <div className="mini-stat">
-                            <div className="mini-stat-label">Relay Status</div>
-                            <div className={`mini-stat-val ${inspectedSub.tickSub.tripped ? 'c-crimson' : 'c-emerald'}`}>
-                              {inspectedSub.tickSub.tripped ? 'TRIPPED' : 'ONLINE'}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                  <div className="stack-lg">
+                    <NodeInspector
+                      wards={result.wards}
+                      substations={result.substations}
+                      selectedId={selectedId}
+                      selectedKind={selectedKind}
+                      inspectedWard={inspectedWard}
+                      inspectedSub={inspectedSub}
+                      manualTrippedSubstations={parameters.manualTrippedSubstations}
+                      onSelectNode={(id, kind) => {
+                        setSelectedId(id);
+                        setSelectedKind(kind);
+                      }}
+                      onToggleSubstationFault={handleToggleSubstationFault}
+                    />
 
                     <div className="panel" style={{ flex: 1 }}>
                       <div className="panel-header">
                         <div>
                           <div className="panel-title">Autonomous Dispatch &amp; Relay Log</div>
                           <div className="panel-subtitle">
-                            Interventions &amp; cascade protection events up to {currentTickState.timeLabel}
+                            Interventions &amp; cascade protection events up to{' '}
+                            {currentTickState.timeLabel}
                           </div>
                         </div>
                       </div>
-                      <div className="event-list">
-                        {activeRun.events
-                          .filter((e) => e.tick <= currentTickIdx)
-                          .slice(-12)
-                          .reverse()
-                          .map((ev, idx) => (
-                            <div key={`${ev.tick}-${ev.targetId}-${idx}`} className={`event-row sev-${ev.severity}`}>
-                              <div className="event-meta">
-                                <span className="tabular">{ev.timeLabel} · {ev.category.replace('_', ' ').toUpperCase()}</span>
-                                <span>{ev.targetId}</span>
-                              </div>
-                              <div>{ev.message}</div>
+                      <div className="event-list" aria-live="polite">
+                        {visibleEvents.map((ev, idx) => (
+                          <div
+                            key={`${ev.tick}-${ev.targetId}-${idx}`}
+                            className={`event-row sev-${ev.severity}`}
+                          >
+                            <div className="event-meta">
+                              <span className="tabular">
+                                {ev.timeLabel} · {ev.category.replace('_', ' ').toUpperCase()}
+                              </span>
+                              <span>{ev.targetId}</span>
                             </div>
-                          ))}
-                        {activeRun.events.filter((e) => e.tick <= currentTickIdx).length === 0 && (
+                            <div>{ev.message}</div>
+                          </div>
+                        ))}
+                        {visibleEvents.length === 0 && (
                           <div className="panel-subtitle">
-                            Grid running in morning solar surplus window ({currentTickState.timeLabel}). Click <strong>Peak Demo</strong> or scrub to 13:00–20:00 to observe active interventions.
+                            Grid running in morning solar surplus window ({currentTickState.timeLabel}
+                            ). Click <strong>Peak Demo</strong> or scrub to 13:00–20:00 to observe
+                            active interventions.
                           </div>
                         )}
                       </div>
@@ -514,23 +512,31 @@ export default function App() {
             )}
 
             {activeTab === 'counterfactual' && (
-              <CounterfactualLab
-                result={result}
-                onExportReport={handleExportReport}
-                exporting={exporting}
-              />
+              <div id="panel-counterfactual" role="tabpanel" aria-labelledby="tab-counterfactual">
+                <CounterfactualLab
+                  result={result}
+                  onExportReport={handleExportReport}
+                  exporting={exporting}
+                />
+              </div>
             )}
 
             {activeTab === 'policy' && (
-              <PolicyControls
-                parameters={parameters}
-                substations={result.substations}
-                onChange={setParameters}
-              />
+              <div id="panel-policy" role="tabpanel" aria-labelledby="tab-policy">
+                <PolicyControls
+                  parameters={parameters}
+                  substations={result.substations}
+                  onChange={setParameters}
+                />
+              </div>
             )}
 
-            {activeTab === 'impact' && <FutureImpactView result={result} />}
-          </>
+            {activeTab === 'impact' && (
+              <div id="panel-impact" role="tabpanel" aria-labelledby="tab-impact">
+                <FutureImpactView result={result} />
+              </div>
+            )}
+          </Suspense>
         ) : null}
       </main>
     </div>

@@ -1,5 +1,5 @@
 import { Download, ShieldCheck, TrendingUp } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CounterfactualResult } from '../../engine/types.js';
 
 interface CounterfactualLabProps {
@@ -16,85 +16,83 @@ export const CounterfactualLab: React.FC<CounterfactualLabProps> = ({
   const { baseline, helios, impactDelta, wards } = result;
   const [sortBy, setSortBy] = useState<'priority' | 'risk'>('priority');
 
-  const wardRows = wards
-    .map((w) => {
-      const baseMaxTemp = Math.max(...baseline.ticks.map((t) => t.wards[w.id].indoorTempC));
-      const heliosMaxTemp = Math.max(...helios.ticks.map((t) => t.wards[w.id].indoorTempC));
-      const baseMaxWbgt = Math.max(...baseline.ticks.map((t) => t.wards[w.id].wbgtC));
-      const heliosMaxWbgt = Math.max(...helios.ticks.map((t) => t.wards[w.id].wbgtC));
-      const baseBlackoutMin =
-        baseline.ticks.filter((t) => t.wards[w.id].blackoutActive).length * 15;
-      const heliosBlackoutMin =
-        helios.ticks.filter((t) => t.wards[w.id].blackoutActive).length * 15;
-
+  const wardRows = useMemo(() => {
+    const rows = wards.map((w) => {
+      const basePeak = baseline.wardPeaks[w.id];
+      const heliosPeak = helios.wardPeaks[w.id];
       return {
         ward: w,
-        baseMaxTemp,
-        heliosMaxTemp,
-        baseMaxWbgt,
-        heliosMaxWbgt,
-        baseBlackoutMin,
-        heliosBlackoutMin
+        baseMaxTemp: basePeak.maxIndoorTempC,
+        heliosMaxTemp: heliosPeak.maxIndoorTempC,
+        baseMaxWbgt: basePeak.maxWbgtC,
+        heliosMaxWbgt: heliosPeak.maxWbgtC,
+        baseBlackoutMin: basePeak.blackoutMinutes,
+        heliosBlackoutMin: heliosPeak.blackoutMinutes
       };
-    })
-    .sort((a, b) =>
+    });
+
+    return rows.sort((a, b) =>
       sortBy === 'priority'
         ? b.ward.equityPriority - a.ward.equityPriority
         : b.baseMaxWbgt - a.baseMaxWbgt
     );
+  }, [wards, baseline.wardPeaks, helios.wardPeaks, sortBy]);
 
-  const metrics = [
-    {
-      label: 'Residential & Critical Blackout Minutes',
-      base: `${baseline.summary.blackoutWardMinutes} min`,
-      helios: `${helios.summary.blackoutWardMinutes} min`,
-      delta: `-${impactDelta.blackoutMinutesPrevented} min prevented`
-    },
-    {
-      label: 'Vulnerable Person-Hours at Heat Risk',
-      base: `${baseline.summary.vulnerablePersonHoursAtRisk.toLocaleString()} hrs`,
-      helios: `${helios.summary.vulnerablePersonHoursAtRisk.toLocaleString()} hrs`,
-      delta: `-${impactDelta.vulnerablePersonHoursSaved.toLocaleString()} hrs saved`
-    },
-    {
-      label: 'Peak Indoor Temperature / WBGT',
-      base: `${baseline.summary.peakIndoorTempC}°C / ${baseline.summary.peakWbgtC}°C`,
-      helios: `${helios.summary.peakIndoorTempC}°C / ${helios.summary.peakWbgtC}°C`,
-      delta: `${(helios.summary.peakWbgtC - baseline.summary.peakWbgtC).toFixed(2)}°C WBGT`
-    },
-    {
-      label: 'Peak Transformer Thermal Stress',
-      base: `${baseline.summary.peakTransformerStressPct}%`,
-      helios: `${helios.summary.peakTransformerStressPct}%`,
-      delta: `-${impactDelta.peakTransformerStressReductionPct}% peak load`
-    },
-    {
-      label: 'Substation Cascade Trips',
-      base: `${baseline.summary.substationTripsCount}`,
-      helios: `${helios.summary.substationTripsCount}`,
-      delta: `${impactDelta.substationTripsPrevented} prevented`
-    },
-    {
-      label: 'Equity-Weighted Service Score',
-      base: `${baseline.summary.equityScore}%`,
-      helios: `${helios.summary.equityScore}%`,
-      delta: `+${impactDelta.equityScoreGain} pts`
-    },
-    {
-      label: 'Diesel Peaker CO₂ Emissions',
-      base: `${baseline.summary.co2EmissionsKg.toLocaleString()} kg`,
-      helios: `${helios.summary.co2EmissionsKg.toLocaleString()} kg`,
-      delta: `-${impactDelta.co2AvoidedKg.toLocaleString()} kg avoided`
-    }
-  ];
+  const metrics = useMemo(
+    () => [
+      {
+        label: 'Residential & Critical Blackout Minutes',
+        base: `${baseline.summary.blackoutWardMinutes} min`,
+        helios: `${helios.summary.blackoutWardMinutes} min`,
+        delta: `-${impactDelta.blackoutMinutesPrevented} min prevented`
+      },
+      {
+        label: 'Vulnerable Person-Hours at Heat Risk',
+        base: `${baseline.summary.vulnerablePersonHoursAtRisk.toLocaleString()} hrs`,
+        helios: `${helios.summary.vulnerablePersonHoursAtRisk.toLocaleString()} hrs`,
+        delta: `-${impactDelta.vulnerablePersonHoursSaved.toLocaleString()} hrs saved`
+      },
+      {
+        label: 'Peak Indoor Temperature / WBGT',
+        base: `${baseline.summary.peakIndoorTempC}°C / ${baseline.summary.peakWbgtC}°C`,
+        helios: `${helios.summary.peakIndoorTempC}°C / ${helios.summary.peakWbgtC}°C`,
+        delta: `${(helios.summary.peakWbgtC - baseline.summary.peakWbgtC).toFixed(2)}°C WBGT`
+      },
+      {
+        label: 'Peak Transformer Thermal Stress',
+        base: `${baseline.summary.peakTransformerStressPct}%`,
+        helios: `${helios.summary.peakTransformerStressPct}%`,
+        delta: `-${impactDelta.peakTransformerStressReductionPct}% peak load`
+      },
+      {
+        label: 'Substation Cascade Trips',
+        base: `${baseline.summary.substationTripsCount}`,
+        helios: `${helios.summary.substationTripsCount}`,
+        delta: `${impactDelta.substationTripsPrevented} prevented`
+      },
+      {
+        label: 'Equity-Weighted Service Score',
+        base: `${baseline.summary.equityScore}%`,
+        helios: `${helios.summary.equityScore}%`,
+        delta: `+${impactDelta.equityScoreGain} pts`
+      },
+      {
+        label: 'Diesel Peaker CO₂ Emissions',
+        base: `${baseline.summary.co2EmissionsKg.toLocaleString()} kg`,
+        helios: `${helios.summary.co2EmissionsKg.toLocaleString()} kg`,
+        delta: `-${impactDelta.co2AvoidedKg.toLocaleString()} kg avoided`
+      }
+    ],
+    [baseline.summary, helios.summary, impactDelta]
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="stack-md">
       <div className="panel">
         <div className="panel-header">
           <div>
             <div className="panel-title">
-              <TrendingUp size={18} className="c-cyan" />
+              <TrendingUp size={18} className="c-cyan" aria-hidden="true" />
               Paired Counterfactual Impact Proof: Passive Legacy Grid vs. HeliosMesh
             </div>
             <div className="panel-subtitle">
@@ -102,7 +100,7 @@ export const CounterfactualLab: React.FC<CounterfactualLabProps> = ({
             </div>
           </div>
           <button className="btn btn-primary" onClick={onExportReport} disabled={exporting}>
-            <Download size={15} />
+            <Download size={15} aria-hidden="true" />
             {exporting ? 'Generating Brief...' : 'Download Markdown Resilience Brief'}
           </button>
         </div>
@@ -121,8 +119,12 @@ export const CounterfactualLab: React.FC<CounterfactualLabProps> = ({
               <tr key={m.label}>
                 <td style={{ fontWeight: 600 }}>{m.label}</td>
                 <td className="c-crimson">{m.base}</td>
-                <td className="c-cyan" style={{ fontWeight: 700 }}>{m.helios}</td>
-                <td className="c-emerald" style={{ fontWeight: 700 }}>{m.delta}</td>
+                <td className="c-cyan" style={{ fontWeight: 700 }}>
+                  {m.helios}
+                </td>
+                <td className="c-emerald" style={{ fontWeight: 700 }}>
+                  {m.delta}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -133,14 +135,14 @@ export const CounterfactualLab: React.FC<CounterfactualLabProps> = ({
         <div className="panel-header">
           <div>
             <div className="panel-title">
-              <ShieldCheck size={18} className="c-emerald" />
+              <ShieldCheck size={18} className="c-emerald" aria-hidden="true" />
               Ward-by-Ward Equity &amp; Thermal Survival Breakdown
             </div>
             <div className="panel-subtitle">
               Demonstrates how Priority 5 (Hospitals &amp; Senior Housing) stay shielded while Priority 1–2 AI batch loads absorb grid stress
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div className="row-wrap">
             <button
               className={`btn ${sortBy === 'priority' ? 'btn-primary' : ''}`}
               onClick={() => setSortBy('priority')}
@@ -175,12 +177,9 @@ export const CounterfactualLab: React.FC<CounterfactualLabProps> = ({
                   <td style={{ fontWeight: 600 }}>{row.ward.name}</td>
                   <td>
                     <span
-                      className="badge-pill"
-                      style={{
-                        color: row.ward.equityPriority >= 4 ? '#10b981' : '#98abc7',
-                        borderColor: row.ward.equityPriority >= 4 ? 'rgba(16,185,129,0.4)' : 'var(--border)',
-                        background: row.ward.equityPriority >= 4 ? 'var(--emerald-dim)' : 'var(--bg-elevated)'
-                      }}
+                      className={`badge-pill ${
+                        row.ward.equityPriority >= 4 ? 'badge-priority-high' : 'badge-priority-low'
+                      }`}
                     >
                       P{row.ward.equityPriority}
                     </span>
@@ -195,7 +194,10 @@ export const CounterfactualLab: React.FC<CounterfactualLabProps> = ({
                   <td className={row.baseBlackoutMin > 0 ? 'c-crimson' : ''}>
                     {row.baseBlackoutMin} min
                   </td>
-                  <td className={row.heliosBlackoutMin === 0 ? 'c-emerald' : 'c-amber'} style={{ fontWeight: 600 }}>
+                  <td
+                    className={row.heliosBlackoutMin === 0 ? 'c-emerald' : 'c-amber'}
+                    style={{ fontWeight: 600 }}
+                  >
                     {row.heliosBlackoutMin} min
                   </td>
                 </tr>

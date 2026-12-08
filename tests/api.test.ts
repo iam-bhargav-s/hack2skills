@@ -108,4 +108,53 @@ describe('HeliosMesh Express API', () => {
     expect(data.rootCauses).toHaveLength(3);
     expect(data.recommendedParameters.manualTrippedSubstations).toContain('SUB-NORTH');
   });
+
+  it('sets security headers and strips x-powered-by', async () => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('x-powered-by')).toBeNull();
+  });
+
+  it('returns 400 on malformed JSON and clamps out-of-range parameters safely', async () => {
+    const badRes = await fetch(`${baseUrl}/api/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid-json'
+    });
+    expect(badRes.status).toBe(400);
+    const badData = (await badRes.json()) as { error: string };
+    expect(badData.error).toBe('Invalid JSON request body');
+
+    const clampedRes = await fetch(`${baseUrl}/api/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scenarioId: 'non-existent-scenario',
+        ambientTempOffsetC: 999,
+        manualTrippedSubstations: ['SUB-EAST', 'INVALID-SUB']
+      })
+    });
+    expect(clampedRes.status).toBe(200);
+    const clampedData = (await clampedRes.json()) as {
+      scenario: { id: string };
+      parameters: { ambientTempOffsetC: number; manualTrippedSubstations: string[] };
+    };
+    expect(clampedData.scenario.id).toBe('heat-dome-ai-2030');
+    expect(clampedData.parameters.ambientTempOffsetC).toBe(8);
+    expect(clampedData.parameters.manualTrippedSubstations).toEqual(['SUB-EAST']);
+  });
+
+  it('sanitizes angle brackets from advisor queries', async () => {
+    const res = await fetch(`${baseUrl}/api/advisor`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '<script>alert(1)</script> Optimize heat safety' })
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { query: string };
+    expect(data.query).not.toContain('<');
+    expect(data.query).not.toContain('>');
+  });
 });

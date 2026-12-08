@@ -347,3 +347,33 @@ export const DEFAULT_SIMULATION_PARAMETERS: SimulationParameters = {
   equityProtectionWeight: 0.9,
   manualTrippedSubstations: []
 };
+
+/** Pre-indexed ward lists per substation to avoid O(W) filtering/sorting inside simulation ticks. */
+export const WARDS_BY_SUBSTATION: ReadonlyMap<string, readonly UrbanWard[]> = new Map(
+  URBAN_SUBSTATIONS.map((sub) => [
+    sub.id,
+    URBAN_WARDS.filter((w) => w.substationId === sub.id)
+  ])
+);
+
+export const WARDS_BY_SUBSTATION_EQUITY_ASC: ReadonlyMap<string, readonly UrbanWard[]> = new Map(
+  URBAN_SUBSTATIONS.map((sub) => [
+    sub.id,
+    URBAN_WARDS.filter((w) => w.substationId === sub.id).sort(
+      (a, b) => a.equityPriority - b.equityPriority
+    )
+  ])
+);
+
+export const WARDS_BY_SUBSTATION_EQUITY_DESC: ReadonlyMap<string, readonly UrbanWard[]> = new Map(
+  URBAN_SUBSTATIONS.map((sub) => [
+    sub.id,
+    URBAN_WARDS.filter((w) => w.substationId === sub.id).sort(
+      (a, b) => b.equityPriority - a.equityPriority
+    )
+  ])
+);
+
+export const SCENARIO_MAP: ReadonlyMap<string, CrisisScenario> = new Map(
+  CRISIS_SCENARIOS.map((s) => [s.id, s])
+);

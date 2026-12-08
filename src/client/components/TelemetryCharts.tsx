@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { SimulationTick } from '../../engine/types.js';
 
 interface TelemetryChartsProps {
@@ -42,23 +42,36 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({
   const padX = 46;
   const padY = 20;
 
-  // Chart 1: Demand vs Served vs Clean Flexibility
-  const demandSeries = activeTicks.map((t) => t.totalDemandMW);
-  const servedSeries = activeTicks.map((t) => t.totalServedMW);
-  const flexSeries = activeTicks.map(
-    (t) => t.totalSolarMW + t.totalBessDischargeMW + t.totalV2gDischargeMW + t.totalAiDeferredMW
-  );
-  const maxMW = Math.max(380, ...demandSeries) * 1.08;
+  const { demandPoints, servedPoints, flexPoints, maxMW } = useMemo(() => {
+    const demandSeries = activeTicks.map((t) => t.totalDemandMW);
+    const servedSeries = activeTicks.map((t) => t.totalServedMW);
+    const flexSeries = activeTicks.map(
+      (t) => t.totalSolarMW + t.totalBessDischargeMW + t.totalV2gDischargeMW + t.totalAiDeferredMW
+    );
+    const peak = Math.max(380, ...demandSeries) * 1.08;
+    return {
+      demandPoints: buildPolyline(demandSeries, w, h, padX, padY, 0, peak),
+      servedPoints: buildPolyline(servedSeries, w, h, padX, padY, 0, peak),
+      flexPoints: buildPolyline(flexSeries, w, h, padX, padY, 0, peak),
+      maxMW: peak
+    };
+  }, [activeTicks]);
 
-  // Chart 2: Peak Ward Indoor WBGT (Baseline vs Helios)
-  const peakBaseWbgt = baselineTicks.map((t) =>
-    Math.max(...Object.values(t.wards).map((ward) => ward.wbgtC))
-  );
-  const peakHeliosWbgt = heliosTicks.map((t) =>
-    Math.max(...Object.values(t.wards).map((ward) => ward.wbgtC))
-  );
   const minWbgt = 16;
-  const maxWbgt = Math.max(36, ...peakBaseWbgt, ...peakHeliosWbgt) + 1.5;
+  const { baseWbgtPoints, heliosWbgtPoints, maxWbgt } = useMemo(() => {
+    const peakBaseWbgt = baselineTicks.map((t) =>
+      Math.max(...Object.values(t.wards).map((ward) => ward.wbgtC))
+    );
+    const peakHeliosWbgt = heliosTicks.map((t) =>
+      Math.max(...Object.values(t.wards).map((ward) => ward.wbgtC))
+    );
+    const peak = Math.max(36, ...peakBaseWbgt, ...peakHeliosWbgt) + 1.5;
+    return {
+      baseWbgtPoints: buildPolyline(peakBaseWbgt, w, h, padX, padY, minWbgt, peak),
+      heliosWbgtPoints: buildPolyline(peakHeliosWbgt, w, h, padX, padY, minWbgt, peak),
+      maxWbgt: peak
+    };
+  }, [baselineTicks, heliosTicks]);
 
   const cursorX = padX + (currentTick / 95) * (w - padX * 2);
   const dangerY = padY + (h - padY * 2) - ((29.2 - minWbgt) / (maxWbgt - minWbgt)) * (h - padY * 2);
@@ -82,39 +95,23 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({
             return (
               <g key={frac}>
                 <line x1={padX} y1={y} x2={w - padX} y2={y} stroke="#1d2b42" strokeWidth="1" />
-                <text x={6} y={y + 4} fill="#6b80a1" fontSize="10.5">
+                <text x={6} y={y + 4} fill="#8ca3c4" fontSize="10.5">
                   {Math.round(maxMW * frac)}
                 </text>
               </g>
             );
           })}
-          <polyline
-            fill="none"
-            stroke="#94a3b8"
-            strokeWidth="2"
-            strokeDasharray="4 3"
-            points={buildPolyline(demandSeries, w, h, padX, padY, 0, maxMW)}
-          />
-          <polyline
-            fill="none"
-            stroke={mode === 'helios' ? '#10b981' : '#ff5247'}
-            strokeWidth="2.5"
-            points={buildPolyline(servedSeries, w, h, padX, padY, 0, maxMW)}
-          />
-          <polyline
-            fill="none"
-            stroke="#00e5ff"
-            strokeWidth="2.2"
-            points={buildPolyline(flexSeries, w, h, padX, padY, 0, maxMW)}
-          />
+          <polyline fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="4 3" points={demandPoints} />
+          <polyline fill="none" stroke={mode === 'helios' ? '#10b981' : '#ff5d52'} strokeWidth="2.5" points={servedPoints} />
+          <polyline fill="none" stroke="#00e5ff" strokeWidth="2.2" points={flexPoints} />
           <line x1={cursorX} y1={padY} x2={cursorX} y2={h - padY} stroke="#ffffff" strokeOpacity="0.6" strokeDasharray="3 3" />
-          <text x={padX} y={h - 4} fill="#6b80a1" fontSize="10.5">00:00</text>
-          <text x={w / 2 - 14} y={h - 4} fill="#6b80a1" fontSize="10.5">12:00</text>
-          <text x={w - padX - 28} y={h - 4} fill="#6b80a1" fontSize="10.5">23:45</text>
+          <text x={padX} y={h - 4} fill="#8ca3c4" fontSize="10.5">00:00</text>
+          <text x={w / 2 - 14} y={h - 4} fill="#8ca3c4" fontSize="10.5">12:00</text>
+          <text x={w - padX - 28} y={h - 4} fill="#8ca3c4" fontSize="10.5">23:45</text>
         </svg>
-        <div className="canvas-legend" style={{ borderTop: 'none', padding: '0 4px', background: 'transparent' }}>
+        <div className="chart-legend">
           <span className="legend-item"><span className="dot" style={{ background: '#94a3b8' }} /> Raw Demand (MW)</span>
-          <span className="legend-item"><span className="dot" style={{ background: mode === 'helios' ? '#10b981' : '#ff5247' }} /> Served Power (MW)</span>
+          <span className="legend-item"><span className="dot" style={{ background: mode === 'helios' ? '#10b981' : '#ff5d52' }} /> Served Power (MW)</span>
           <span className="legend-item"><span className="dot" style={{ background: '#00e5ff' }} /> Clean Flex Stack (MW)</span>
         </div>
       </div>
@@ -129,13 +126,12 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({
           </div>
         </div>
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto' }} role="img" aria-label="Indoor WBGT comparison chart">
-          {/* Danger zone tint above 29.2C */}
           <rect
             x={padX}
             y={padY}
             width={w - padX * 2}
             height={Math.max(0, dangerY - padY)}
-            fill="rgba(255, 82, 71, 0.08)"
+            fill="rgba(255, 93, 82, 0.08)"
           />
           {[18, 22, 26, 30, 34].map((temp) => {
             if (temp > maxWbgt) return null;
@@ -143,43 +139,25 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({
             return (
               <g key={temp}>
                 <line x1={padX} y1={y} x2={w - padX} y2={y} stroke="#1d2b42" strokeWidth="1" />
-                <text x={6} y={y + 4} fill="#6b80a1" fontSize="10.5">
+                <text x={6} y={y + 4} fill="#8ca3c4" fontSize="10.5">
                   {temp}°C
                 </text>
               </g>
             );
           })}
-          <line
-            x1={padX}
-            y1={dangerY}
-            x2={w - padX}
-            y2={dangerY}
-            stroke="#f59e0b"
-            strokeWidth="1.5"
-            strokeDasharray="5 4"
-          />
+          <line x1={padX} y1={dangerY} x2={w - padX} y2={dangerY} stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="5 4" />
           <text x={padX + 8} y={dangerY - 6} fill="#fbbf24" fontSize="10" fontWeight="600">
             29.2°C Critical Heat Danger Threshold
           </text>
-          <polyline
-            fill="none"
-            stroke="#ff5247"
-            strokeWidth="2.5"
-            points={buildPolyline(peakBaseWbgt, w, h, padX, padY, minWbgt, maxWbgt)}
-          />
-          <polyline
-            fill="none"
-            stroke="#00e5ff"
-            strokeWidth="2.6"
-            points={buildPolyline(peakHeliosWbgt, w, h, padX, padY, minWbgt, maxWbgt)}
-          />
+          <polyline fill="none" stroke="#ff5d52" strokeWidth="2.5" points={baseWbgtPoints} />
+          <polyline fill="none" stroke="#00e5ff" strokeWidth="2.6" points={heliosWbgtPoints} />
           <line x1={cursorX} y1={padY} x2={cursorX} y2={h - padY} stroke="#ffffff" strokeOpacity="0.6" strokeDasharray="3 3" />
-          <text x={padX} y={h - 4} fill="#6b80a1" fontSize="10.5">00:00</text>
-          <text x={w / 2 - 14} y={h - 4} fill="#6b80a1" fontSize="10.5">12:00</text>
-          <text x={w - padX - 28} y={h - 4} fill="#6b80a1" fontSize="10.5">23:45</text>
+          <text x={padX} y={h - 4} fill="#8ca3c4" fontSize="10.5">00:00</text>
+          <text x={w / 2 - 14} y={h - 4} fill="#8ca3c4" fontSize="10.5">12:00</text>
+          <text x={w - padX - 28} y={h - 4} fill="#8ca3c4" fontSize="10.5">23:45</text>
         </svg>
-        <div className="canvas-legend" style={{ borderTop: 'none', padding: '0 4px', background: 'transparent' }}>
-          <span className="legend-item"><span className="dot" style={{ background: '#ff5247' }} /> Passive Legacy Grid (Danger Spike)</span>
+        <div className="chart-legend">
+          <span className="legend-item"><span className="dot" style={{ background: '#ff5d52' }} /> Passive Legacy Grid (Danger Spike)</span>
           <span className="legend-item"><span className="dot" style={{ background: '#00e5ff' }} /> HeliosMesh Autonomous (Protected)</span>
         </div>
       </div>
