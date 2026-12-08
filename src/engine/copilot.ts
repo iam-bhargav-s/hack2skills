@@ -169,9 +169,27 @@ export function runPolicyAdvisor(
   const workingBase: SimulationParameters = { ...baseParams, ...candidatePatch };
 
   const candidatePolicies: Partial<SimulationParameters>[] = [
-    { aiDeferralCapPct: 85, v2gParticipationPct: 90, v2gMinSocPct: 20, bessReservePct: 10, equityProtectionWeight: 1.0 },
-    { aiDeferralCapPct: 95, v2gParticipationPct: 100, v2gMinSocPct: 20, bessReservePct: 10, equityProtectionWeight: 1.0 },
-    { aiDeferralCapPct: 75, v2gParticipationPct: 80, v2gMinSocPct: 25, bessReservePct: 15, equityProtectionWeight: 0.9 }
+    {
+      aiDeferralCapPct: 85,
+      v2gParticipationPct: 90,
+      v2gMinSocPct: 20,
+      bessReservePct: 10,
+      equityProtectionWeight: 1.0
+    },
+    {
+      aiDeferralCapPct: 95,
+      v2gParticipationPct: 100,
+      v2gMinSocPct: 20,
+      bessReservePct: 10,
+      equityProtectionWeight: 1.0
+    },
+    {
+      aiDeferralCapPct: 75,
+      v2gParticipationPct: 80,
+      v2gMinSocPct: 25,
+      bessReservePct: 15,
+      equityProtectionWeight: 0.9
+    }
   ];
 
   let bestSim = runCounterfactualSimulation(workingBase);

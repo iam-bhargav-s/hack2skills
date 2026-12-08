@@ -2,15 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   computeEffectiveSubstationCapacityMW,
   computeThermalSafeLoadingRatio,
+  computeWardDiurnalFactor,
+  computeWardRawDemandMW,
   solveTieLineTransfers
 } from '../src/engine/grid.js';
+import { URBAN_WARDS } from '../src/engine/networkData.js';
+import { getScenarioById } from '../src/engine/simulator.js';
+import { computeAmbientTempAtTick, computeSolarIrradianceFactor } from '../src/engine/thermal.js';
 import { runPolicyAdvisor, runSensitivitySweep } from '../src/engine/copilot.js';
 import { generateResilienceMarkdownReport } from '../src/engine/report.js';
-import { CRISIS_SCENARIOS, TRANSMISSION_LINES, URBAN_SUBSTATIONS } from '../src/engine/scenarios.js';
 import {
-  clearSimulationCache,
-  runCounterfactualSimulation
-} from '../src/engine/simulator.js';
+  CRISIS_SCENARIOS,
+  TRANSMISSION_LINES,
+  URBAN_SUBSTATIONS
+} from '../src/engine/scenarios.js';
+import { clearSimulationCache, runCounterfactualSimulation } from '../src/engine/simulator.js';
 import {
   computeHeatRiskScore,
   computeWBGT,
@@ -212,5 +218,24 @@ describe('HeliosMesh Grid Power-Flow & Autonomous Counterfactual Engine', () => 
     const first = runCounterfactualSimulation({ scenarioId: 'monsoon-humidity-blackout' });
     const second = runCounterfactualSimulation({ scenarioId: 'monsoon-humidity-blackout' });
     expect(second).toBe(first);
+  });
+
+  it('handles edge-case diurnal, solar, temperature, and unknown scenario inputs safely', () => {
+    expect(computeSolarIrradianceFactor(0)).toBe(0);
+    expect(computeSolarIrradianceFactor(50)).toBeGreaterThan(0.8);
+    expect(computeAmbientTempAtTick(20, 28, 44)).toBeGreaterThanOrEqual(28);
+    expect(getScenarioById('unknown-id').id).toBe(CRISIS_SCENARIOS[0].id);
+
+    for (const ward of URBAN_WARDS) {
+      const factor = computeWardDiurnalFactor(ward, 56);
+      const demand = computeWardRawDemandMW({
+        ward,
+        tick: 56,
+        ambientTempC: 48,
+        aiComputeSpikeMultiplier: 1.8
+      });
+      expect(factor).toBeGreaterThan(0);
+      expect(demand).toBeGreaterThan(0);
+    }
   });
 });

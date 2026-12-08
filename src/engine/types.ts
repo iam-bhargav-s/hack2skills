@@ -119,12 +119,7 @@ export interface LineTickState {
 }
 
 export type DispatchCategory =
-  | 'ai_deferral'
-  | 'v2g'
-  | 'bess'
-  | 'cascade'
-  | 'equity_triage'
-  | 'cooling_dispatch';
+  'ai_deferral' | 'v2g' | 'bess' | 'cascade' | 'equity_triage' | 'cooling_dispatch';
 
 export type EventSeverity = 'info' | 'action' | 'warning' | 'critical';
 

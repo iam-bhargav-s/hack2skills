@@ -5,5 +5,5 @@ const HOST = process.env.HOST ?? '0.0.0.0';
 const app = createApp();
 
 app.listen(PORT, HOST, () => {
-  console.log(`HeliosMesh API server listening on http://${HOST}:${PORT}`);
+  process.stdout.write(`HeliosMesh API server listening on http://${HOST}:${PORT}\n`);
 });

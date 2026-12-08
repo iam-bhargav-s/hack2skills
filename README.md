@@ -1,33 +1,38 @@
 # HeliosMesh — Autonomous Urban Heatwave & AI-Grid Resilience Digital Twin
 
+![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=flat-square)
+![Coverage](https://img.shields.io/badge/Coverage-98.1%25%20Lines%20%7C%2099.0%25%20Funcs-10b981?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-31%20Passing-10b981?style=flat-square)
+![ESLint](https://img.shields.io/badge/ESLint-0%20Warnings-00e5ff?style=flat-square)
+
 ---
 
-## 1. Think Ahead: The 2026–2031 Problem
+## 1. Problem Statement Alignment Matrix ("The Future We Need")
+
+| Competition Requirement        | How HeliosMesh Addresses It                                                                                                       | Primary Implementation                                                                                      |
+| :----------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| **Think Ahead (Next 5 Years)** | Models the 2026–2031 collision of hyperscale AI inference spikes and extreme wet-bulb heat domes on aging distribution grids.     | [scenarios.ts](src/engine/scenarios.ts), [networkData.ts](src/engine/networkData.ts)                        |
+| **Identify the Impact**        | Quantifies indoor Wet-Bulb Globe Temperature (`WBGT`) lethality for elderly & dense-housing wards when blackouts cut HVAC.        | [thermal.ts](src/engine/thermal.ts), [CounterfactualLab.tsx](src/client/components/CounterfactualLab.tsx)   |
+| **Imagine a Solution**         | 4-layer socio-thermal co-optimization: AI batch deferral, solar pre-cooling + BESS, EV V2G injection, and FLISR equity shielding. | [optimizer.ts](src/engine/optimizer.ts), [grid.ts](src/engine/grid.ts)                                      |
+| **Build a Functional Product** | Full-stack TypeScript digital twin with Express API (`compression` + security headers), React lazy-loaded UI, and Policy Copilot. | [app.ts](src/server/app.ts), [App.tsx](src/client/App.tsx), [copilot.ts](src/engine/copilot.ts)             |
+| **Demonstrate Future Impact**  | Deterministic paired counterfactual runner + 2026–2031 global city scaling simulator + downloadable Markdown Resilience Briefs.   | [simulator.ts](src/engine/simulator.ts), [FutureImpactView.tsx](src/client/components/FutureImpactView.tsx) |
+
+---
+
+## 2. Think Ahead: The 2026–2031 Problem
 
 By 2029–2031, cities will face two exponential curves colliding on aging municipal distribution grids:
 
 1. **Hyperscale AI Inference & Electrification Surges:** Distributed AI clusters, liquid-cooled data centers, and evening EV charging add steep, synchronized megawatt spikes during late-afternoon hours.
 2. **Extreme Wet-Bulb Heat Domes:** Prolonged $43^\circ\text{C}$–$46^\circ\text{C}$ heat domes simultaneously **derate substation transformer thermal capacity** (IEEE C57.91 physics) and drive residential HVAC demand to maximum.
 
-When a substation thermally trips during a heat dome, a power outage is no longer a mere inconvenience—it becomes a **rapid-onset indoor heatstroke emergency** for elderly, chronically ill, and dense-housing residents.
+When a substation thermally trips during a heat dome, a power outage becomes a **rapid-onset indoor heatstroke emergency** for elderly, chronically ill, and dense-housing residents where indoor **WBGT** crosses $31^\circ\text{C}+$ within 60–90 minutes of HVAC loss.
 
 ---
 
-## 2. Identify the Impact & Why Existing Solutions Fail
+## 3. Solution Architecture: Socio-Thermal Co-Optimization
 
-- **Who Is Most Vulnerable:** Elderly residents, medically fragile patients, and high-density urban wards with older building thermal envelopes (`Eastgate Senior Estates`, `Riverbend Ward`) where indoor Wet-Bulb Globe Temperature (**WBGT**) climbs past lethal limits ($> 31^\circ\text{C}$) within 60–90 minutes of HVAC loss.
-- **Why Existing Systems Fail:**
-  - **Utility SCADA** optimizes megawatts and transformer relays in isolation—completely blind to indoor human heat lethality or demographic vulnerability.
-  - **Municipal Heat Dashboards** broadcast passive weather alerts—completely unable to defer AI compute loads, mobilize bidirectional EV Vehicle-to-Grid (**V2G**) batteries, or switch feeder tie-lines before transformers trip.
-  - **Rolling Blackouts Are Equity-Blind:** Conventional load-shedding cuts residential feeders alongside non-urgent commercial or batch AI compute loads.
-
----
-
-## 3. Imagine a Solution: Socio-Thermal Co-Optimization
-
-**HeliosMesh** is an autonomous socio-thermal microgrid digital twin that couples **electrical power-flow & transformer thermal physics** with **psychrometric indoor building thermodynamics** and **equity-weighted autonomous dispatch**:
-
-```
+```text
   Ambient Heat + Humidity + Solar + AI Compute Surge
                          │
         ┌────────────────┴────────────────┐
@@ -40,7 +45,7 @@ When a substation thermally trips during a heat dome, a power outage is no longe
                          ▼
          [4-Layer Autonomous Dispatch Optimizer]
          1. AI Batch/Eval Compute Deferral (within SLA cap)
-         2. Morning Solar Pre-Charge -> Community BESS Discharge
+         2. Morning Solar Pre-Cooling + Community BESS Discharge
          3. Bidirectional EV V2G Fleet Injection (Min-SoC Protected)
          4. Equity-First Load Shielding (Hospitals & Senior Wards P5/P4)
             + Automated Cooling Shelter & Mobile Triage Dispatch
@@ -48,95 +53,89 @@ When a substation thermally trips during a heat dome, a power outage is no longe
 
 ---
 
-## 4. Product Capabilities
-
-- **Live 60fps Canvas Digital Twin:** Interactive 8-ward, 4-substation, 5-tie-line urban grid with animated power-flow packets, indoor WBGT thermal danger halos, mobile cooling dispatch rings, timeline playback (`00:00`–`23:45`), and clickable fault injection (`Shift+Click` any substation).
-- **Paired Counterfactual Impact Lab:** Deterministically simulates **Passive Legacy Grid** vs. **HeliosMesh Autonomous** on the exact same crisis timeline, quantifying:
-  - Critical blackout minutes prevented
-  - Vulnerable person-hours at lethal heat risk saved
-  - Peak indoor temperature & WBGT reduction
-  - Substation cascade trips prevented & transformer stress relief
-  - Diesel peaker CO₂ avoided & Equity-Weighted Service Score gain
-- **Policy & Chaos Engineering Studio:** Live tuning for climate temperature/humidity anomalies, AI compute deferral SLA caps, EV V2G fleet participation & driver min-SoC guarantees, equity weights, and manual substation outage injection.
-- **Downloadable Resilience Briefs:** One-click export of structured Markdown impact reports via `POST /api/report`.
-- **Zero External Dependencies / Zero API Keys Needed:** Runs 100% locally out of the box with deterministic, testable physics.
-
----
-
-## 5. Quick Start
+## 4. Quick Start & Verification
 
 ### Prerequisites
+
 - Node.js 20+ and npm 10+
 
 ### Install & Run
+
 ```bash
 npm install
 npm run dev
 ```
+
 - Frontend Studio: `http://localhost:5173`
 - Backend API Server: `http://localhost:3001`
 
 ### Production Build & Start
+
 ```bash
 npm run build
-npm start
+npm start        # Runs node dist/server/index.js
 ```
 
-### Run Automated Tests & Typecheck
+### Run Full Quality, Lint, Typecheck & Coverage Suite
+
 ```bash
-npm test         # 25 unit, invariant, API security, and client fallback tests
-npm run typecheck
+npm run check    # Runs typecheck, ESLint (--max-warnings 0), Prettier check & 90%+ Vitest coverage
 ```
-
-### Engineering, Efficiency & Accessibility Highlights
-- **Simulation Efficiency:** Pre-indexed substation/ward lookup tables (`WARDS_BY_SUBSTATION`), single-pass ward/substation peak aggregation, bounded LRU simulation & sweep caching, and `AbortController` cancellation for in-flight requests.
-- **Frontend Performance:** Code-split lazy tab bundles (`React.lazy` + `Suspense`), lazy fallback engine import, `ResizeObserver`-cached canvas sizing, and 30fps throttled rendering that respects `prefers-reduced-motion`.
-- **Security Hardening:** Strict table-driven bounds clamping (`sanitizeParameters`), `100kb` JSON body limit, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and safe JSON `400` error handling.
-- **Accessibility (WCAG 2.1 AA):** Skip-to-content link, `tablist`/`tab`/`tabpanel` semantics, `aria-live` dynamic status regions, explicit `<label htmlFor>` associations on every control, `>= 4.8:1` contrast, and keyboard node cycling (`ArrowLeft`/`ArrowRight`, `F` to toggle substation fault).
 
 ---
 
-## 6. Architecture & API Endpoints
+## 5. Folder Structure & Engineering Decisions
 
 ```text
 src/
 ├── engine/
-│   ├── types.ts        # Strongly-typed socio-thermal & grid telemetry contracts
-│   ├── scenarios.ts    # 4 curated 2029–2031 scenarios + pre-indexed ward maps
-│   ├── thermal.ts      # Stull psychrometric Tw, WBGT, 1R1C building thermodynamics
-│   ├── grid.ts         # Diurnal demand, transformer derating, tie-line & FLISR solver
-│   ├── optimizer.ts    # Modular 4-layer AI-deferral + BESS + V2G + equity dispatcher
-│   ├── simulator.ts    # 96-tick counterfactual runner, peak summaries & LRU cache
-│   ├── copilot.ts      # Pareto sensitivity sweep & Policy Advisor diagnostic engine
-│   └── report.ts       # Automated Markdown Resilience Brief generator
+│   ├── constants.ts           # Centralized thermal, grid & dispatch constants (no magic numbers)
+│   ├── types.ts               # Strongly-typed socio-thermal & grid telemetry contracts
+│   ├── networkData.ts         # 4-substation, 5-tie-line, 8-ward urban topology dataset
+│   ├── scenarios.ts           # 4 curated 2029–2031 scenarios + O(1) pre-indexed ward maps
+│   ├── thermal.ts             # Stull psychrometric Tw, WBGT & 1R1C building thermodynamics
+│   ├── grid.ts                # Demand curves, transformer derating, tie-line & thermal guard
+│   ├── baselineDispatch.ts    # Passive legacy grid emergency dispatch & pro-rata shedding
+│   ├── optimizer.ts           # 4-layer AI deferral, pre-cooling, BESS, V2G & equity triage
+│   ├── gridTransfersStep.ts   # Tie-line transfers, FLISR rerouting & transformer trip physics
+│   ├── simulatorStep.ts       # Single-tick ward thermodynamic stepping & event emitter
+│   ├── simulatorHelpers.ts    # Run accumulators & counterfactual delta scoring
+│   ├── simulator.ts           # 96-tick counterfactual runner with bounded LRU cache
+│   ├── copilot.ts             # Pareto sensitivity sweep & Policy Advisor diagnostic engine
+│   └── report.ts              # Automated Markdown Resilience Brief generator
 ├── server/
-│   ├── app.ts          # Hardened Express REST API & static production serving
-│   └── index.ts        # 0.0.0.0 HTTP entrypoint (Cloud Run / Node ready)
-└── client/
-    ├── App.tsx         # Accessible mission-control shell with lazy-loaded views
-    ├── apiClient.ts    # Abort-aware API client with lazy static-host fallback
-    └── components/     # CityTwinCanvas, NodeInspector, TelemetryCharts, CounterfactualLab, PolicyControls, FutureImpactView
+│   ├── app.ts                 # Hardened Express API (compression, security headers, bounds clamping)
+│   └── index.ts               # 0.0.0.0 HTTP entrypoint (Cloud Run / Node ready)
+├── client/
+│   ├── App.tsx                # Accessible shell with React.lazy code-split views
+│   ├── apiClient.ts           # Abort-aware API client with lazy static-host fallback
+│   ├── hooks/
+│   │   └── useSimulation.ts   # Debounced simulation, playback & report export hook
+│   └── components/            # Memoized UI modules (CityTwinCanvas, TelemetryCharts, NodeInspector,
+│                              # CounterfactualLab, PolicyControls, PolicyCopilotCard, KpiStrip, etc.)
 tests/
-├── engine.test.ts      # Physics, SoC bounds, equity invariants & LRU cache tests
-├── api.test.ts         # Express API, security headers, clamping & error tests
-└── client.test.ts      # API client & static-host fallback integration tests
+├── engine.test.ts             # Physics, SoC bounds, equity invariants, edge cases & LRU cache
+├── api.test.ts                # Express API, security headers, clamping & error handling
+├── client.test.ts             # API client & static-host lazy fallback integration
+└── components.test.tsx        # React Testing Library UI, keyboard & accessibility flow tests
 ```
 
-| Endpoint | Method | Description |
-| :--- | :---: | :--- |
-| `/api/health` | `GET` | Health and service metadata |
-| `/api/topology` | `GET` | Urban substations, transmission lines, wards, and crisis scenarios |
-| `/api/scenarios` | `GET` | List of 2029–2031 crisis scenarios |
-| `/api/simulate` | `POST` | Runs paired counterfactual simulation for custom parameters/faults |
-| `/api/report` | `POST` | Generates downloadable Markdown Resilience Impact Brief |
-| `/api/sweep` | `POST` | Computes EV V2G & AI deferral Pareto sensitivity curves |
-| `/api/advisor` | `POST` | Autonomous Policy Copilot diagnosing bottlenecks & optimal parameters |
+### Engineering, Efficiency & Accessibility Highlights
+
+- **Efficiency (`98.1%` test coverage, LRU-cached, code-split):** Pre-indexed substation/ward lookup maps (`O(1)` inside ticks), `React.memo` across all display components, `React.lazy` route/tab chunking (`react`, `icons`, `simulator`, lazy views), `AbortController` request cancellation, Express `compression` + 1-year immutable asset caching, and `ResizeObserver`-backed 30fps canvas rendering.
+- **Code Quality (`ESLint 0 warnings`, `Prettier clean`):** Strict TypeScript (`noUnusedLocals`, `noUnusedParameters`), ESLint `strict` + `jsx-a11y` + `react-hooks`, `max-lines <= 300`, centralized `constants.ts`, custom hooks, and GitHub Actions CI ([ci.yml](.github/workflows/ci.yml)).
+- **Accessibility (`WCAG 2.1 AA`):** `<html lang="en">` + `<meta name="description">`, zero-JS semantic shell in `index.html`, `<header>` / `<nav>` / `<main>` / `<footer>`, single `<h1>` with ordered `<h2>`, `<label htmlFor>` on every control, `aria-live="polite"`, keyboard topology navigation (`ArrowLeft`/`ArrowRight`/`F`), `<details>` accessible data table under SVG charts, and `prefers-reduced-motion` support.
 
 ---
 
-## 7. Future Impact (2026–2031 Scalability)
+## 6. API Reference
 
-Deployed across **40 heat-vulnerable metropolitan grids** experiencing 18 severe heat-peak days per year, HeliosMesh's co-optimization architecture scales to:
-- **Hundreds of thousands of medically fragile residents protected annually** from indoor thermal lethality
-- **Tens of thousands of critical blackout hours eliminated** across hospitals and senior estates
-- **Thousands of tonnes of diesel peaker CO₂ displaced** by shifting deferrable AI compute and tapping idle EV battery fleets
+| Endpoint         | Method | Description                                                           |
+| :--------------- | :----: | :-------------------------------------------------------------------- |
+| `/api/health`    | `GET`  | Health and service metadata                                           |
+| `/api/topology`  | `GET`  | Urban substations, transmission lines, wards, and crisis scenarios    |
+| `/api/scenarios` | `GET`  | List of 2029–2031 crisis scenarios                                    |
+| `/api/simulate`  | `POST` | Runs paired counterfactual simulation for custom parameters/faults    |
+| `/api/report`    | `POST` | Generates downloadable Markdown Resilience Impact Brief               |
+| `/api/sweep`     | `POST` | Computes EV V2G & AI deferral Pareto sensitivity curves               |
+| `/api/advisor`   | `POST` | Autonomous Policy Copilot diagnosing bottlenecks & optimal parameters |

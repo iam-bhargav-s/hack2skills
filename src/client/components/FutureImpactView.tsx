@@ -1,12 +1,12 @@
 import { Cpu, Globe2, HeartPulse, ShieldAlert, Sparkles } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { CounterfactualResult } from '../../engine/types.js';
 
 interface FutureImpactViewProps {
   result: CounterfactualResult;
 }
 
-export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) => {
+export const FutureImpactView: React.FC<FutureImpactViewProps> = memo(({ result }) => {
   const [cityCount, setCityCount] = useState(40);
   const [heatwaveDaysPerYear, setHeatwaveDaysPerYear] = useState(18);
 
@@ -27,29 +27,62 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
     <div className="stack-md">
       <div className="impact-grid">
         <div className="prose-card">
-          <h3><Sparkles size={15} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />1. Think Ahead (2026–2031 Horizon)</h3>
+          <h2>
+            <Sparkles
+              size={15}
+              aria-hidden="true"
+              style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
+            />
+            1. Think Ahead (2026–2031 Horizon)
+          </h2>
           <p>
-            Two exponential curves collide by 2030: <strong>hyperscale AI inference/training power surges</strong> and{' '}
-            <strong>extreme wet-bulb heat domes</strong>. When ambient temperatures cross 43°C, substation transformers
-            thermally derate precisely when residential AC and data-center chillers hit peak demand.
+            Two exponential curves collide by 2030:{' '}
+            <strong>hyperscale AI inference/training power surges</strong> and{' '}
+            <strong>extreme wet-bulb heat domes</strong>. When ambient temperatures cross 43°C,
+            substation transformers thermally derate precisely when residential AC and data-center
+            chillers hit peak demand.
           </p>
         </div>
 
         <div className="prose-card">
-          <h3><ShieldAlert size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />2. Who Suffers &amp; Why Existing Tools Fail</h3>
+          <h2>
+            <ShieldAlert
+              size={15}
+              aria-hidden="true"
+              style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
+            />
+            2. Who Suffers &amp; Why Existing Tools Fail
+          </h2>
           <p>
-            Utility SCADA monitors kilowatts without seeing indoor human lethality; municipal heat alerts monitor weather
-            without controlling substation stress. Consequently, rolling blackouts hit elderly high-density housing equally
-            with luxury offices, turning grid faults into fatal indoor heatstroke events.
+            Utility SCADA monitors kilowatts without seeing indoor human lethality; municipal heat
+            alerts monitor weather without controlling substation stress. Consequently, rolling
+            blackouts hit elderly high-density housing equally with luxury offices, turning grid
+            faults into fatal indoor heatstroke events.
           </p>
         </div>
 
         <div className="prose-card">
-          <h3><Cpu size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />3. The HeliosMesh Innovation</h3>
+          <h2>
+            <Cpu
+              size={15}
+              aria-hidden="true"
+              style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
+            />
+            3. The HeliosMesh Innovation
+          </h2>
           <ul>
-            <li><strong>Coupled Socio-Thermal Physics:</strong> IEEE-inspired transformer thermal derating + Stull WBGT + 1R1C building thermodynamics.</li>
-            <li><strong>4-Layer Autonomous Dispatch:</strong> AI batch workload deferral, solar+BESS peak shaving, V2G fleet injection, and FLISR tie-line rerouting.</li>
-            <li><strong>Equity-First Life Safety:</strong> Shields hospitals &amp; senior housing first while dispatching mobile cooling shelters above 29.2°C WBGT.</li>
+            <li>
+              <strong>Coupled Socio-Thermal Physics:</strong> IEEE-inspired transformer thermal
+              derating + Stull WBGT + 1R1C building thermodynamics.
+            </li>
+            <li>
+              <strong>4-Layer Autonomous Dispatch:</strong> AI batch workload deferral, solar+BESS
+              peak shaving, V2G fleet injection, and FLISR tie-line rerouting.
+            </li>
+            <li>
+              <strong>Equity-First Life Safety:</strong> Shields hospitals &amp; senior housing
+              first while dispatching mobile cooling shelters above 29.2°C WBGT.
+            </li>
           </ul>
         </div>
       </div>
@@ -62,7 +95,8 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
               5-Year Global Scale Impact Simulator (2026–2031 Deployment Projection)
             </div>
             <div className="panel-subtitle">
-              Extrapolates verified per-city counterfactual gains from the active scenario ({result.scenario.name})
+              Extrapolates verified per-city counterfactual gains from the active scenario (
+              {result.scenario.name})
             </div>
           </div>
         </div>
@@ -136,18 +170,14 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
             <div className="kpi-value c-violet tabular">
               {projectedCo2TonnesSaved.toLocaleString()} tCO₂
             </div>
-            <div className="kpi-delta c-violet">
-              Replaced by AI load elasticity + V2G + BESS
-            </div>
+            <div className="kpi-delta c-violet">Replaced by AI load elasticity + V2G + BESS</div>
           </div>
 
           <div className="kpi-card">
             <div className="kpi-label">
               <span>Urban Resilience Index</span>
             </div>
-            <div className="kpi-value c-amber tabular">
-              {impactDelta.resilienceIndex} / 100
-            </div>
+            <div className="kpi-value c-amber tabular">{impactDelta.resilienceIndex} / 100</div>
             <div className="kpi-delta c-emerald">
               +{impactDelta.equityScoreGain} pts equity gain per crisis
             </div>
@@ -156,4 +186,5 @@ export const FutureImpactView: React.FC<FutureImpactViewProps> = ({ result }) =>
       </div>
     </div>
   );
-};
+});
+FutureImpactView.displayName = 'FutureImpactView';

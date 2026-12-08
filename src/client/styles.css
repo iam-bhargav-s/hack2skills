@@ -31,7 +31,13 @@ body {
   padding: 0;
   background: radial-gradient(circle at 20% 0%, #0d1829 0%, var(--bg-root) 60%);
   color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
@@ -358,11 +364,21 @@ body {
   line-height: 1.35;
 }
 
-.c-cyan { color: var(--cyan); }
-.c-emerald { color: var(--emerald); }
-.c-amber { color: var(--amber); }
-.c-crimson { color: var(--crimson); }
-.c-violet { color: var(--violet); }
+.c-cyan {
+  color: var(--cyan);
+}
+.c-emerald {
+  color: var(--emerald);
+}
+.c-amber {
+  color: var(--amber);
+}
+.c-crimson {
+  color: var(--crimson);
+}
+.c-violet {
+  color: var(--violet);
+}
 
 /* Layout grids */
 .twin-grid {
@@ -630,9 +646,15 @@ body {
   line-height: 1.45;
 }
 
-.event-row.sev-warning { border-left-color: var(--amber); }
-.event-row.sev-critical { border-left-color: var(--crimson); }
-.event-row.sev-info { border-left-color: var(--emerald); }
+.event-row.sev-warning {
+  border-left-color: var(--amber);
+}
+.event-row.sev-critical {
+  border-left-color: var(--crimson);
+}
+.event-row.sev-info {
+  border-left-color: var(--emerald);
+}
 
 .event-meta {
   display: flex;
@@ -709,6 +731,7 @@ body {
   padding: 16px 18px;
 }
 
+.prose-card h2,
 .prose-card h3 {
   margin: 0 0 8px;
   font-size: 0.98rem;

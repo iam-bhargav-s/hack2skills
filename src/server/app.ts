@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express, { NextFunction, Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,6 +75,7 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction): void
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.use(compression());
   app.use(securityHeaders);
   app.use(express.json({ limit: '100kb' }));
 
@@ -148,9 +150,13 @@ export function createApp() {
 
   // Serve built Vite static client in production when present
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const clientDistDir = path.resolve(__dirname, '../../client');
+  const clientDistDir = path.resolve(__dirname, '../client');
   if (fs.existsSync(clientDistDir)) {
-    app.use(express.static(clientDistDir));
+    app.use(
+      '/assets',
+      express.static(path.join(clientDistDir, 'assets'), { maxAge: '1y', immutable: true })
+    );
+    app.use(express.static(clientDistDir, { index: false }));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(clientDistDir, 'index.html'));
     });

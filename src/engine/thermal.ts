@@ -81,7 +81,8 @@ export function stepIndoorTempC(params: {
   } = params;
 
   const effectiveEnvelopeTemp = ambientTempC + solarFactor * solarGainFactorC;
-  const passiveDrift = (effectiveEnvelopeTemp - currentIndoorTempC) / Math.max(0.8, thermalTimeConstantHrs);
+  const passiveDrift =
+    (effectiveEnvelopeTemp - currentIndoorTempC) / Math.max(0.8, thermalTimeConstantHrs);
   // Thermostat targets 24C: full HVAC power matches heat gain + pulls toward 24C setpoint
   const setpointError = Math.max(0, currentIndoorTempC - 23.5);
   const fullCoolingCapacity = hvacCoolingRateCPerHr * 2.4 + Math.min(4.5, setpointError * 1.15);
@@ -97,7 +98,7 @@ export function stepIndoorTempC(params: {
  */
 export function computeHeatRiskScore(indoorWbgtC: number, vulnerableRatio: number): number {
   if (indoorWbgtC <= 25.5) {
-    return Number((Math.max(0, (indoorWbgtC - 21) * 3.5)).toFixed(1));
+    return Number(Math.max(0, (indoorWbgtC - 21) * 3.5).toFixed(1));
   }
   const baseSeverity =
     indoorWbgtC <= 28.5

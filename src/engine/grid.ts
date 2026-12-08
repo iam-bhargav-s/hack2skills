@@ -165,7 +165,8 @@ export function solveTieLineTransfers(params: {
 
   const lineFlows = lines.map((line) => {
     let flowMW = 0;
-    const fromCanExport = !tripped[line.from] && (!tripped[line.to] || allowAutonomousFeederReroute);
+    const fromCanExport =
+      !tripped[line.from] && (!tripped[line.to] || allowAutonomousFeederReroute);
     const toCanExport = !tripped[line.to] && (!tripped[line.from] || allowAutonomousFeederReroute);
 
     if (fromCanExport && deficit[line.to] > 0 && surplus[line.from] > 0) {
