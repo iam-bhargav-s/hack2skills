@@ -76,4 +76,36 @@ describe('HeliosMesh Express API', () => {
     expect(data.markdown).toContain('2031 Autonomous AI Cluster Surge');
     expect(data.resilienceIndex).toBeGreaterThan(50);
   });
+
+  it('POST /api/sweep returns V2G and AI deferral sensitivity curves', async () => {
+    const res = await fetch(`${baseUrl}/api/sweep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenarioId: 'heat-dome-ai-2030' })
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { v2gCurve: unknown[]; aiDeferralCurve: unknown[] };
+    expect(data.v2gCurve).toHaveLength(6);
+    expect(data.aiDeferralCurve).toHaveLength(5);
+  });
+
+  it('POST /api/advisor diagnoses bottlenecks and recommends policy overrides', async () => {
+    const res = await fetch(`${baseUrl}/api/advisor`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'Optimize policy if SUB-NORTH fails under extreme heat',
+        parameters: { scenarioId: 'heat-dome-ai-2030' }
+      })
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      diagnosis: string;
+      rootCauses: unknown[];
+      recommendedParameters: { manualTrippedSubstations?: string[] };
+    };
+    expect(data.diagnosis).toContain('Resilience Index');
+    expect(data.rootCauses).toHaveLength(3);
+    expect(data.recommendedParameters.manualTrippedSubstations).toContain('SUB-NORTH');
+  });
 });

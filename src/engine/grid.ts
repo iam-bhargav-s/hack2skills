@@ -102,6 +102,21 @@ export function stepTransformerTempC(params: {
 }
 
 /**
+ * Computes maximum safe transformer loading ratio that keeps steady-state hot-spot oil
+ * safely below 101C given current ambient and transformer oil temperature.
+ */
+export function computeThermalSafeLoadingRatio(
+  ambientTempC: number,
+  currentTransformerTempC: number
+): number {
+  // Solve ambient + 16 + 52 * r^1.85 <= 101 -> r^1.85 <= (85 - ambient) / 52
+  const thermalBudget = Math.max(8, 84 - ambientTempC);
+  const steadySafeRatio = Math.pow(thermalBudget / 52, 1 / 1.85);
+  const hotSpotMarginBoost = currentTransformerTempC > 94 ? 0.06 : 0;
+  return Number(Math.max(0.68, Math.min(0.92, steadySafeRatio - hotSpotMarginBoost)).toFixed(3));
+}
+
+/**
  * Solves tie-line assistance between online substations:
  * Healthy substations with spare headroom export power across adjacent transmission lines
  * to relieve overloaded or islanded neighbor substations up to line capacity.
@@ -112,6 +127,7 @@ export function solveTieLineTransfers(params: {
   netSubstationLoadMW: Record<string, number>;
   effectiveCapMW: Record<string, number>;
   tripped: Record<string, boolean>;
+  maxDonorLoadingRatio?: Record<string, number>;
   allowAutonomousFeederReroute?: boolean;
 }): {
   assistedLoadMW: Record<string, number>;
@@ -124,6 +140,7 @@ export function solveTieLineTransfers(params: {
     netSubstationLoadMW,
     effectiveCapMW,
     tripped,
+    maxDonorLoadingRatio,
     allowAutonomousFeederReroute = false
   } = params;
 
@@ -134,14 +151,15 @@ export function solveTieLineTransfers(params: {
 
   for (const sub of substations) {
     reroutedSupportMW[sub.id] = 0;
+    const safeDonorRatio = maxDonorLoadingRatio?.[sub.id] ?? 0.96;
     if (tripped[sub.id]) {
       surplus[sub.id] = 0;
       deficit[sub.id] = allowAutonomousFeederReroute ? netSubstationLoadMW[sub.id] : 0;
     } else {
       const cap = effectiveCapMW[sub.id];
       const load = netSubstationLoadMW[sub.id];
-      surplus[sub.id] = Math.max(0, cap * 0.96 - load);
-      deficit[sub.id] = Math.max(0, load - cap * 0.96);
+      surplus[sub.id] = Math.max(0, cap * safeDonorRatio - load);
+      deficit[sub.id] = Math.max(0, load - cap * safeDonorRatio);
     }
   }
 

@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runPolicyAdvisor, runSensitivitySweep } from '../engine/copilot.js';
 import { generateResilienceMarkdownReport } from '../engine/report.js';
 import {
   CRISIS_SCENARIOS,
@@ -95,6 +96,22 @@ export function createApp() {
         impactDelta: result.impactDelta
       }
     });
+  });
+
+  app.post('/api/sweep', (req, res) => {
+    const params = sanitizeParameters(req.body);
+    const sweep = runSensitivitySweep(params);
+    res.json(sweep);
+  });
+
+  app.post('/api/advisor', (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const query = typeof body.query === 'string' && body.query.trim().length > 0
+      ? body.query.trim().slice(0, 300)
+      : 'Optimize policy for maximum life-safety resilience';
+    const params = sanitizeParameters(body.parameters ?? body);
+    const advice = runPolicyAdvisor(query, params);
+    res.json(advice);
   });
 
   // Serve built Vite static client in production when present

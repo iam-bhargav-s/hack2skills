@@ -85,7 +85,7 @@ export function stepIndoorTempC(params: {
   // Thermostat targets 24C: full HVAC power matches heat gain + pulls toward 24C setpoint
   const setpointError = Math.max(0, currentIndoorTempC - 23.5);
   const fullCoolingCapacity = hvacCoolingRateCPerHr * 2.4 + Math.min(4.5, setpointError * 1.15);
-  const activeCooling = fullCoolingCapacity * Math.max(0, Math.min(1, hvacServiceRatio));
+  const activeCooling = fullCoolingCapacity * Math.max(0, Math.min(1.35, hvacServiceRatio));
   const nextTemp = currentIndoorTempC + (passiveDrift - activeCooling) * dtHours;
 
   return Number(Math.max(22.0, Math.min(52, nextTemp)).toFixed(2));

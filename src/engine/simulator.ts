@@ -1,5 +1,6 @@
 import {
   computeEffectiveSubstationCapacityMW,
+  computeThermalSafeLoadingRatio,
   computeWardRawDemandMW,
   solveTieLineTransfers,
   stepTransformerTempC
@@ -163,6 +164,7 @@ export function runSingleModeSimulation(
       bessSoc,
       v2gSoc,
       substationEffectiveCapMW,
+      substationTransformerTempC: transformerTempC,
       substationTripped,
       wardWbgtC,
       parameters,
@@ -196,12 +198,21 @@ export function runSingleModeSimulation(
       }
     }
 
+    const maxDonorLoadingRatio: Record<string, number> = {};
+    for (const sub of substations) {
+      maxDonorLoadingRatio[sub.id] =
+        mode === 'helios'
+          ? computeThermalSafeLoadingRatio(ambientTempC, transformerTempC[sub.id])
+          : 0.96;
+    }
+
     const { assistedLoadMW, reroutedSupportMW, lineFlows } = solveTieLineTransfers({
       substations,
       lines,
       netSubstationLoadMW: tieInputLoadMW,
       effectiveCapMW: substationEffectiveCapMW,
       tripped: substationTripped,
+      maxDonorLoadingRatio,
       allowAutonomousFeederReroute: mode === 'helios'
     });
 
@@ -334,7 +345,7 @@ export function runSingleModeSimulation(
       }
       accumulatedDeferredMWh[w.id] = Math.max(0, accumulatedDeferredMWh[w.id] + d.aiDeferredMW * DT_HOURS);
 
-      // Step 1R1C building thermal dynamics
+      // Step 1R1C building thermal dynamics (including morning solar thermal-mass pre-cooling in Helios mode)
       const nextIndoorC = stepIndoorTempC({
         currentIndoorTempC: indoorTempC[w.id],
         ambientTempC,
@@ -342,7 +353,7 @@ export function runSingleModeSimulation(
         solarFactor,
         solarGainFactorC: w.solarGainFactorC,
         hvacCoolingRateCPerHr: w.hvacCoolingRateCPerHr,
-        hvacServiceRatio: serviceRatio,
+        hvacServiceRatio: Math.min(1.35, serviceRatio + d.preCoolingBoost),
         dtHours: DT_HOURS
       });
       indoorTempC[w.id] = nextIndoorC;

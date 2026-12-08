@@ -1,3 +1,4 @@
+import { computeThermalSafeLoadingRatio } from './grid.js';
 import { SimulationParameters, Substation, UrbanWard } from './types.js';
 
 export interface WardDispatchDecision {
@@ -6,6 +7,7 @@ export interface WardDispatchDecision {
   bessPowerMW: number; // + discharge, - charge
   v2gPowerMW: number; // + discharge, - charge
   curtailedMW: number;
+  preCoolingBoost: number; // 0..0.35 extra HVAC thermal mass pre-cooling during morning solar surplus
   mobileCoolingDispatched: boolean;
 }
 
@@ -20,6 +22,7 @@ export interface DispatchInput {
   bessSoc: Record<string, number>;
   v2gSoc: Record<string, number>;
   substationEffectiveCapMW: Record<string, number>;
+  substationTransformerTempC: Record<string, number>;
   substationTripped: Record<string, boolean>;
   wardWbgtC: Record<string, number>;
   parameters: SimulationParameters;
@@ -47,6 +50,7 @@ export function computeTickDispatch(input: DispatchInput): {
   const {
     tick,
     mode,
+    ambientTempC,
     wards,
     substations,
     rawDemandMW,
@@ -54,6 +58,7 @@ export function computeTickDispatch(input: DispatchInput): {
     bessSoc,
     v2gSoc,
     substationEffectiveCapMW,
+    substationTransformerTempC,
     substationTripped,
     wardWbgtC,
     parameters,
@@ -71,6 +76,7 @@ export function computeTickDispatch(input: DispatchInput): {
       bessPowerMW: 0,
       v2gPowerMW: 0,
       curtailedMW: 0,
+      preCoolingBoost: 0,
       mobileCoolingDispatched: mode === 'helios' && wardWbgtC[w.id] >= 29.0 && w.vulnerableCount > 1000
     };
   }
@@ -127,8 +133,12 @@ export function computeTickDispatch(input: DispatchInput): {
     const subWards = wards.filter((w) => w.substationId === sub.id);
     const isTripped = substationTripped[sub.id];
     const cap = isTripped ? 0 : substationEffectiveCapMW[sub.id];
-    // Target keeping transformer below 91% loading to prevent thermal runaway
-    const safeTargetMW = isTripped ? 0 : cap * 0.91;
+    // Dynamic thermal headroom guard: lowers safe MW ceiling as ambient & oil temperature climb
+    const thermalSafeRatio = computeThermalSafeLoadingRatio(
+      ambientTempC,
+      substationTransformerTempC[sub.id] ?? 65
+    );
+    const safeTargetMW = isTripped ? 0 : cap * thermalSafeRatio;
 
     // 1. Check raw substation net load
     let subNetLoad = subWards.reduce(
@@ -136,30 +146,35 @@ export function computeTickDispatch(input: DispatchInput): {
       0
     );
 
-    // Morning solar surplus window (07:30 - 12:30): pre-charge BESS & V2G + recover deferred AI work
-    const isRecoveryWindow = hour < 11.5 || hour >= 22.0;
+    // Morning solar surplus window (07:30 - 12:30): pre-charge BESS & V2G, pre-cool vulnerable buildings, recover deferred AI work
+    const isRecoveryWindow = hour < 12.0 || hour >= 22.0;
 
-    if (!isTripped && subNetLoad < cap * 0.72 && isRecoveryWindow) {
-      let headroom = cap * 0.78 - subNetLoad;
+    if (!isTripped && subNetLoad < cap * Math.min(0.74, thermalSafeRatio - 0.08) && isRecoveryWindow) {
+      let headroom = cap * Math.min(0.78, thermalSafeRatio - 0.04) - subNetLoad;
       for (const w of subWards) {
         if (headroom <= 0.5) break;
+        // Solar thermal pre-cooling for high-priority residential/hospital thermal mass (09:00-12:00)
+        if (hour >= 9.0 && hour <= 12.0 && w.equityPriority >= 4 && headroom > 1.5) {
+          decisions[w.id].preCoolingBoost = 0.25;
+          headroom -= 1.2;
+        }
         // Recover deferred AI workload cleanly overnight/morning
         if (accumulatedDeferredMWh[w.id] > 0.1) {
           const paybackMW = Math.min(headroom * 0.45, w.deferrableLoadMW * 0.45, accumulatedDeferredMWh[w.id] / dtHours);
           decisions[w.id].aiDeferredMW = Number((-paybackMW).toFixed(2));
           headroom -= paybackMW;
         }
-        // Charge community BESS up to 94%
-        if (bessSoc[w.id] < 0.94 && headroom > 0.5) {
-          const chargeLimit = ((0.94 - bessSoc[w.id]) * w.bessCapacityMWh) / dtHours;
-          const chargeMW = Math.min(headroom * 0.5, w.bessMaxPowerMW * 0.65, chargeLimit);
+        // Charge community BESS up to 96%
+        if (bessSoc[w.id] < 0.96 && headroom > 0.5) {
+          const chargeLimit = ((0.96 - bessSoc[w.id]) * w.bessCapacityMWh) / dtHours;
+          const chargeMW = Math.min(headroom * 0.5, w.bessMaxPowerMW * 0.7, chargeLimit);
           decisions[w.id].bessPowerMW = Number((-chargeMW).toFixed(2));
           headroom -= chargeMW;
         }
-        // Top up EV V2G fleet up to 88%
-        if (v2gSoc[w.id] < 0.88 && v2gParticipation > 0 && headroom > 0.5) {
-          const chargeLimit = ((0.88 - v2gSoc[w.id]) * w.evV2gCapacityMWh * v2gParticipation) / dtHours;
-          const chargeMW = Math.min(headroom * 0.4, w.evV2gMaxPowerMW * v2gParticipation * 0.5, chargeLimit);
+        // Top up EV V2G fleet up to 90%
+        if (v2gSoc[w.id] < 0.90 && v2gParticipation > 0 && headroom > 0.5) {
+          const chargeLimit = ((0.90 - v2gSoc[w.id]) * w.evV2gCapacityMWh * v2gParticipation) / dtHours;
+          const chargeMW = Math.min(headroom * 0.4, w.evV2gMaxPowerMW * v2gParticipation * 0.55, chargeLimit);
           decisions[w.id].v2gPowerMW = Number((-chargeMW).toFixed(2));
           headroom -= chargeMW;
         }
@@ -253,6 +268,24 @@ export function computeTickDispatch(input: DispatchInput): {
           if (shedMW > 0.05) {
             decisions[w.id].curtailedMW = Number(shedMW.toFixed(2));
             neededReliefMW -= shedMW;
+          }
+        }
+
+        // Second pass for online substations: prevent catastrophic transformer thermal trip by trimming remaining non-hospital loads
+        if (!isTripped && neededReliefMW > 0.2) {
+          for (const w of equitySorted) {
+            if (neededReliefMW <= 0.2) break;
+            if (w.zoneType === 'hospital_hub') continue;
+            const d = decisions[w.id];
+            const remaining = Math.max(
+              0,
+              rawDemandMW[w.id] - d.aiDeferredMW - solarMW[w.id] - d.bessPowerMW - d.v2gPowerMW - d.curtailedMW
+            );
+            const extraShed = Math.min(neededReliefMW, remaining);
+            if (extraShed > 0.05) {
+              d.curtailedMW = Number((d.curtailedMW + extraShed).toFixed(2));
+              neededReliefMW -= extraShed;
+            }
           }
         }
       }

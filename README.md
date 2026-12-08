@@ -123,6 +123,8 @@ tests/
 | `/api/scenarios` | `GET` | List of 2029–2031 crisis scenarios |
 | `/api/simulate` | `POST` | Runs paired counterfactual simulation for custom parameters/faults |
 | `/api/report` | `POST` | Generates downloadable Markdown Resilience Impact Brief |
+| `/api/sweep` | `POST` | Computes EV V2G & AI deferral Pareto sensitivity curves |
+| `/api/advisor` | `POST` | Autonomous Policy Copilot diagnosing bottlenecks & optimal parameters |
 
 ---
 

@@ -45,6 +45,11 @@ export default function App() {
   const [selectedKind, setSelectedKind] = useState<'ward' | 'substation'>('ward');
   const [exporting, setExporting] = useState<boolean>(false);
 
+  const startCrisisPeakReplay = () => {
+    setCurrentTickIdx(44); // 11:00 AM morning pre-cool -> 15:30 peak -> evening recovery
+    setPlaying(true);
+  };
+
   const runSimulation = useCallback(async (params: SimulationParameters) => {
     setLoading(true);
     setError(null);
@@ -223,27 +228,30 @@ export default function App() {
         <section className="kpi-strip">
           <div className="kpi-card">
             <div className="kpi-label">
-              <span>Urban Resilience Index</span>
-              <Shield size={15} className="c-cyan" />
+              <span>{mode === 'helios' ? 'Urban Resilience Index' : 'Passive Grid Equity Score'}</span>
+              <Shield size={15} className={mode === 'helios' ? 'c-cyan' : 'c-crimson'} />
             </div>
-            <div className="kpi-value c-cyan tabular">
-              {result.impactDelta.resilienceIndex} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>/ 100</span>
+            <div className={`kpi-value tabular ${mode === 'helios' ? 'c-cyan' : 'c-crimson'}`}>
+              {mode === 'helios' ? result.impactDelta.resilienceIndex : activeRun.summary.equityScore}
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}> / 100</span>
             </div>
             <div className="kpi-delta c-emerald">
-              +{result.impactDelta.equityScoreGain} pts equity vs. passive grid
+              HeliosMesh adds +{result.impactDelta.equityScoreGain} pts equity protection
             </div>
           </div>
 
           <div className="kpi-card">
             <div className="kpi-label">
-              <span>Vulnerable Residents Protected</span>
-              <HeartPulse size={15} className="c-emerald" />
+              <span>{mode === 'helios' ? 'Vulnerable Residents Protected' : 'Vulnerable Person-Hrs at Risk'}</span>
+              <HeartPulse size={15} className={mode === 'helios' ? 'c-emerald' : 'c-crimson'} />
             </div>
-            <div className="kpi-value c-emerald tabular">
-              {result.impactDelta.residentsProtectedEstimate.toLocaleString()}
+            <div className={`kpi-value tabular ${mode === 'helios' ? 'c-emerald' : 'c-crimson'}`}>
+              {mode === 'helios'
+                ? result.impactDelta.residentsProtectedEstimate.toLocaleString()
+                : activeRun.summary.vulnerablePersonHoursAtRisk.toLocaleString()}
             </div>
             <div className="kpi-delta c-emerald">
-              {result.impactDelta.vulnerablePersonHoursSaved.toLocaleString()} lethal heat person-hrs saved
+              {result.impactDelta.vulnerablePersonHoursSaved.toLocaleString()} lethal heat person-hrs saved by Helios
             </div>
           </div>
 
@@ -256,7 +264,7 @@ export default function App() {
               {activeRun.summary.blackoutWardMinutes} min
             </div>
             <div className="kpi-delta c-cyan">
-              {result.impactDelta.blackoutMinutesPrevented} min prevented by HeliosMesh
+              {result.impactDelta.blackoutMinutesPrevented} min prevented · {result.impactDelta.substationTripsPrevented} cascade trips avoided
             </div>
           </div>
 
@@ -332,6 +340,13 @@ export default function App() {
                     >
                       {playing ? <Pause size={14} /> : <Play size={14} />}
                       {playing ? 'Pause' : 'Play 24h'}
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={startCrisisPeakReplay}
+                      title="Jump to 11:00 solar pre-cool and replay afternoon crisis peak"
+                    >
+                      <Sparkles size={14} className="c-cyan" /> Peak Demo
                     </button>
                     <input
                       type="range"

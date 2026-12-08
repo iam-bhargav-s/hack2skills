@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeEffectiveSubstationCapacityMW,
+  computeThermalSafeLoadingRatio,
   solveTieLineTransfers
 } from '../src/engine/grid.js';
+import { runPolicyAdvisor, runSensitivitySweep } from '../src/engine/copilot.js';
 import { generateResilienceMarkdownReport } from '../src/engine/report.js';
 import { CRISIS_SCENARIOS, TRANSMISSION_LINES, URBAN_SUBSTATIONS } from '../src/engine/scenarios.js';
 import { runCounterfactualSimulation } from '../src/engine/simulator.js';
@@ -142,5 +144,28 @@ describe('HeliosMesh Grid Power-Flow & Autonomous Counterfactual Engine', () => 
     expect(md).toContain('# HeliosMesh Urban Socio-Thermal Resilience Report');
     expect(md).toContain('Counterfactual Impact Summary');
     expect(md).toContain('Composite Urban Resilience Index');
+  });
+
+  it('prevents all unforced thermal cascade trips using dynamic thermal-headroom control', () => {
+    expect(computeThermalSafeLoadingRatio(46, 98)).toBeLessThan(
+      computeThermalSafeLoadingRatio(32, 70)
+    );
+    const result = runCounterfactualSimulation({ scenarioId: 'ai-grid-oscillation-2031' });
+    expect(result.helios.summary.substationTripsCount).toBe(0);
+    expect(result.baseline.summary.substationTripsCount).toBeGreaterThan(0);
+  });
+
+  it('computes V2G and AI deferral sensitivity sweep and Pareto advisor recommendations', () => {
+    const sweep = runSensitivitySweep({ scenarioId: 'heat-dome-ai-2030' });
+    expect(sweep.v2gCurve).toHaveLength(6);
+    expect(sweep.aiDeferralCurve).toHaveLength(5);
+    expect(sweep.v2gCurve[5].resilienceIndex).toBeGreaterThanOrEqual(
+      sweep.v2gCurve[0].resilienceIndex
+    );
+
+    const advice = runPolicyAdvisor('What if humidity rises and SUB-SOUTH fails?');
+    expect(advice.recommendedParameters.manualTrippedSubstations).toContain('SUB-SOUTH');
+    expect(advice.recommendedParameters.humidityOffsetPct).toBeGreaterThan(0);
+    expect(advice.rootCauses).toHaveLength(3);
   });
 });
