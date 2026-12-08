@@ -21,6 +21,10 @@ import {
   CounterfactualResult,
   SimulationParameters
 } from '../engine/types.js';
+import {
+  exportReportApi,
+  simulateCounterfactualApi
+} from './apiClient.ts';
 import { CityTwinCanvas } from './components/CityTwinCanvas.tsx';
 import { CounterfactualLab } from './components/CounterfactualLab.tsx';
 import { FutureImpactView } from './components/FutureImpactView.tsx';
@@ -54,13 +58,7 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params)
-      });
-      if (!res.ok) throw new Error(`API returned ${res.status}`);
-      const data = (await res.json()) as CounterfactualResult;
+      const data = await simulateCounterfactualApi(params);
       setResult(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulation request failed');
@@ -99,12 +97,7 @@ export default function App() {
   const handleExportReport = async () => {
     setExporting(true);
     try {
-      const res = await fetch('/api/report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parameters)
-      });
-      const data = (await res.json()) as { markdown: string; scenarioId: string };
+      const data = await exportReportApi(parameters);
       const blob = new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

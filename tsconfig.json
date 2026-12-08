@@ -16,5 +16,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/client", "src/engine", "tests"]
+  "include": ["src/client", "src/engine", "api", "tests"]
 }

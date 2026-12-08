@@ -1,6 +1,7 @@
 import { Bot, CheckCircle2, RotateCcw, Sliders, Sparkles, TrendingUp, ZapOff } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { PolicyAdvisorResponse, SensitivitySweepResult } from '../../engine/copilot.js';
+import { runAdvisorApi, runSweepApi } from '../apiClient.ts';
 import { DEFAULT_SIMULATION_PARAMETERS } from '../../engine/scenarios.js';
 import { SimulationParameters, Substation } from '../../engine/types.js';
 
@@ -41,15 +42,8 @@ export const PolicyControls: React.FC<PolicyControlsProps> = ({
   const runAdvisor = async (promptText: string) => {
     setAdvising(true);
     try {
-      const res = await fetch('/api/advisor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: promptText, parameters })
-      });
-      if (res.ok) {
-        const data = (await res.json()) as PolicyAdvisorResponse;
-        setAdvice(data);
-      }
+      const data = await runAdvisorApi(promptText, parameters);
+      setAdvice(data);
     } finally {
       setAdvising(false);
     }
@@ -59,13 +53,8 @@ export const PolicyControls: React.FC<PolicyControlsProps> = ({
     let active = true;
     const loadSweep = async () => {
       try {
-        const res = await fetch('/api/sweep', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(parameters)
-        });
-        if (res.ok && active) {
-          const data = (await res.json()) as SensitivitySweepResult;
+        const data = await runSweepApi(parameters);
+        if (active) {
           setSweep(data);
         }
       } catch {
