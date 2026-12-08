@@ -78,6 +78,15 @@ export const CityTwinCanvas: React.FC<CityTwinCanvasProps> = ({
         ctx.stroke();
       }
 
+      // Subtle sector watermarks for instant orientation
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.font = '700 10px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('NORTH · AI & FINANCIAL CORE', 18, h - 14);
+      ctx.textAlign = 'right';
+      ctx.fillText('EAST · SENIOR & DENSE HOUSING', w - 18, 22);
+      ctx.fillText('SOUTH · MEDICAL & COMMUNITY HUB', w - 18, h - 14);
+
       phaseRef.current = (phaseRef.current + 0.014) % 1;
       const phase = phaseRef.current;
 
