@@ -1,8 +1,5 @@
 # HeliosMesh — Autonomous Urban Heatwave & AI-Grid Resilience Digital Twin
 
-> **Built for _The Future We Need_ (`PromptWars x synarch`)**  
-> **Horizon:** 2026–2031 · **Domains:** Smart Cities · Climate & Sustainability · Preventive Healthcare · Future of Work/AI Infrastructure
-
 ---
 
 ## 1. Think Ahead: The 2026–2031 Problem
